@@ -82,9 +82,10 @@ ChromeOS のデスクトップ環境を Web ブラウザ上でシミュレート
 - モバイルブラウザでは操作性が制限される可能性があります
 - 実際の ChromeOS 機能（ファイル管理、設定など）は実装されていません
 
-## Special Thanks
+## Thanks for ESM
 
-[@neodrag/vanilla Liblary](https://github.com/PuruVJ/neodrag)
+[@material/web](https://github.com/material-components/material-web)
+[@neodrag/vanilla](https://github.com/PuruVJ/neodrag)
 
 
 ## ライセンス
