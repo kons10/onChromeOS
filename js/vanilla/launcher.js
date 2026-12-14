@@ -6,6 +6,7 @@
 
 import { focusWindow, nextZIndex, initializeWindow } from './window-manager.js';
 import { APP_DEFS, APP_LIST, GENERIC_APP_ICON } from './apps.js';
+import { DESKTOP_EVENTS, emitDesktopEvent } from '../core/events.js';
 
 // ---------------------------------------------------------------------------
 // URL ダイアログ用のHTMLテンプレート / スタイル
@@ -278,38 +279,6 @@ export function openApp(appId) {
     focusWindow(windowEl);
 }
 
-// シェルフのアプリボタンを追加
-function addShelfAppButton(appId, title, icon) {
-    const shelfCenter = document.querySelector('.shelf-center');
-    if (!shelfCenter) return;
-
-    const btn = document.createElement('md-icon-button');
-    btn.className = 'shelf-app-btn';
-    btn.dataset.appId = appId;
-    btn.title = title;
-    btn.setAttribute('aria-label', title);
-    btn.innerHTML = `<md-icon class="shelf-icon">${icon}</md-icon>`;
-
-    // 既存のボタンと同じ動作（共通の openApp に委譲）
-    btn.addEventListener('click', () => {
-        openApp(appId);
-    });
-
-    shelfCenter.appendChild(btn);
-}
-
-// ウィンドウが閉じられた時のシェルフボタン自動削除（カスタムアプリのみ）
-function initWindowClosedListener() {
-    window.addEventListener('window-closed', (e) => {
-        const appId = e.detail.appId;
-        // 動的に作られたカスタムアプリのみシェルフボタンを削除
-        if (appId && appId.startsWith('app-')) {
-            const btn = document.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`);
-            if (btn) btn.remove();
-        }
-    });
-}
-
 // ---------------------------------------------------------------------------
 // 新しいウィンドウの作成と初期化
 // ---------------------------------------------------------------------------
@@ -330,11 +299,11 @@ export function createNewWindow(url, title, appId) {
     // フォーカス
     focusWindow(windowEl);
 
-    // シェルフボタンを追加（既存でなければ）
-    if (!document.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`)) {
-        const def = APP_DEFS[appId];
-        addShelfAppButton(appId, title, def ? def.icon : GENERIC_APP_ICON);
-    }
+    // シェルフ側へ登録を依頼。ボタンDOMの所有権は shelf.js に集約する。
+    const def = APP_DEFS[appId];
+    emitDesktopEvent(DESKTOP_EVENTS.SHELF_APP_REGISTER, {
+        appId, title, icon: def ? def.icon : GENERIC_APP_ICON
+    });
 
     return windowEl;
 }
@@ -565,6 +534,10 @@ function showUrlDialog() {
 
 // ランチャー初期化
 export function initLauncher() {
+    window.addEventListener(DESKTOP_EVENTS.APP_LAUNCH_REQUEST, event => openApp(event.detail?.appId));
+    window.addEventListener(DESKTOP_EVENTS.LAUNCHER_TOGGLE_REQUEST, toggleLauncher);
+    window.addEventListener(DESKTOP_EVENTS.LAUNCHER_CLOSE_REQUEST, closeLauncher);
+
     launcherBtn = document.querySelector('.shelf-left md-icon-button[data-launcher]');
     if (!launcherBtn) {
         console.warn('Launcher button not found');
