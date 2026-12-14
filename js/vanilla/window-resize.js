@@ -85,14 +85,25 @@ export function initWindowResize(windowEl) {
         overlay = null;
     }
 
-    function onPointerMove(event) {
+    function getPoint(event) {
+        const point = event.touches?.[0] ?? event.changedTouches?.[0] ?? event;
+        return { x: point.clientX, y: point.clientY };
+    }
+
+    function onMouseMove(event) {
         if (!resizing) return;
-        event.preventDefault();
         scheduleResize(event.clientX, event.clientY);
     }
 
+    function onTouchMove(event) {
+        if (!resizing || !event.touches?.length) return;
+        event.preventDefault();
+        const { x, y } = getPoint(event);
+        scheduleResize(x, y);
+    }
+
     function startResize(event, handle) {
-        if (windowEl.hasAttribute('data-maximized') || event.button > 0) return;
+        if (windowEl.hasAttribute('data-maximized') || (event.type === 'mousedown' && event.button > 0)) return;
 
         event.preventDefault();
         resizing = true;
@@ -100,8 +111,9 @@ export function initWindowResize(windowEl) {
         windowEl.classList.add('resizing');
 
         const rect = windowEl.getBoundingClientRect();
-        startX = latestX = event.clientX;
-        startY = latestY = event.clientY;
+        const { x, y } = getPoint(event);
+        startX = latestX = x;
+        startY = latestY = y;
         startWidth = rect.width;
         startHeight = rect.height;
         startLeft = rect.left;
@@ -117,15 +129,18 @@ export function initWindowResize(windowEl) {
     }
 
     windowEl.querySelectorAll('.resize-handle').forEach(handle => {
-        handle.addEventListener('pointerdown', event => startResize(event, handle), {
+        handle.addEventListener('mousedown', event => startResize(event, handle), { signal });
+        handle.addEventListener('touchstart', event => startResize(event, handle), {
             signal,
             passive: false
         });
     });
 
-    document.addEventListener('pointermove', onPointerMove, { signal, passive: false });
-    document.addEventListener('pointerup', finishResize, { signal });
-    document.addEventListener('pointercancel', finishResize, { signal });
+    document.addEventListener('mousemove', onMouseMove, { signal });
+    document.addEventListener('mouseup', finishResize, { signal });
+    document.addEventListener('touchmove', onTouchMove, { signal, passive: false });
+    document.addEventListener('touchend', finishResize, { signal });
+    document.addEventListener('touchcancel', finishResize, { signal });
 
     const dispose = () => {
         finishResize();
