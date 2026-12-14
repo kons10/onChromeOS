@@ -26,9 +26,6 @@ function initializeDesktop() {
     initQuickSettings(desktopLifecycle);
     initShortcuts();
 
-    // ページ離脱時に core が所有するリスナー・タイマーをまとめて解放する。
-    window.addEventListener('pagehide', () => desktopLifecycle.dispose(), { once: true });
-
     splash.setStatus('Initializing desktop', 'done');
     splash.finish();
 }
