@@ -1,14 +1,15 @@
 // window.js - ウィンドウのドラッグ＆リサイズ機能
 import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
-import {
-    resolveWindowDragEnd,
-    startTilePreview,
-    updateTilePreviewPosition,
-    endTilePreview,
-} from './window-manager.js';
+// Drag behavior is configured by the window manager through callbacks.
+// This module deliberately has no dependency on window-manager.js.
 
 // ドラッグの neodrag オプションを生成（インスタンスの生成・再生成で共通利用）
-export function createDragOptions() {
+export function createDragOptions({
+    onDragStart = () => {},
+    onDragMove = () => {},
+    onDragFinish = () => {},
+    onDragEnd = () => {},
+} = {}) {
     return {
         handle: '.title-bar',
         // ボタン領域（最小化/最大化/閉じる）でのドラッグ開始を除外
@@ -21,12 +22,12 @@ export function createDragOptions() {
             if (rootNode.hasAttribute('data-maximized')) return;
 
             // タイリング先のプレビューを表示開始
-            startTilePreview(rootNode);
+            onDragStart(rootNode);
 
             // neodrag の DragEventData には PointerEvent が含まれないため、
             // ドラッグ中だけ document の pointermove を監視する。
             const previewMoveHandler = (event) => {
-                updateTilePreviewPosition(event.clientX, event.clientY);
+                onDragMove(event.clientX, event.clientY);
             };
             rootNode._tilePreviewMoveHandler = previewMoveHandler;
             document.addEventListener('pointermove', previewMoveHandler, { passive: true });
@@ -47,15 +48,15 @@ export function createDragOptions() {
             if (iframe) iframe.style.pointerEvents = '';
 
             // プレビューを消してから、エッジへのドロップ処理へ渡す
-            endTilePreview();
+            onDragFinish();
 
             // エッジへのドロップなら最大化/スナップ、通常ドロップは位置を確定
-            resolveWindowDragEnd(rootNode);
+            onDragEnd(rootNode);
         },
     };
 }
 
-export function initWindowDrag() {
+export function initWindowDrag(createOptions = createDragOptions) {
     document.querySelectorAll('.window').forEach(windowEl => {
         // 初期位置を絶対座標に固定（CSS の translateX(-50%) 中央寄せから切り替え）
         const rect = windowEl.getBoundingClientRect();
@@ -64,7 +65,7 @@ export function initWindowDrag() {
         windowEl.style.transform = 'none';
 
         // neodrag インスタンスを生成して保持（window-manager.js から操作可能にする）
-        windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+        windowEl._dragInstance = new Draggable(windowEl, createOptions());
     });
 }
 
