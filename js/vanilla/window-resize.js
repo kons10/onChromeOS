@@ -72,15 +72,14 @@ export function initWindowResize(windowEl) {
 
     function finishResize() {
         if (!resizing) return;
-        resizing = false;
-        windowEl.classList.remove('resizing');
-        activeHandle = null;
-
         if (rafId !== null) {
             cancelAnimationFrame(rafId);
             rafId = null;
             applyResize();
         }
+        resizing = false;
+        windowEl.classList.remove('resizing');
+        activeHandle = null;
 
         overlay?.remove();
         overlay = null;
