@@ -20,8 +20,10 @@ export function createStore(initialState) {
             throw new TypeError('Store state must be an object.');
         }
 
-        if (Object.keys(nextState).every(key => Object.is(state[key], nextState[key])) &&
-            Object.keys(state).length === Object.keys(nextState).length) {
+        const nextKeys = Object.keys(nextState);
+        const currentKeys = Object.keys(state);
+        if (nextKeys.length === currentKeys.length &&
+            nextKeys.every(key => Object.hasOwn(state, key) && Object.is(state[key], nextState[key]))) {
             return state;
         }
 
