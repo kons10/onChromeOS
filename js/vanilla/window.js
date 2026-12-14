@@ -20,6 +20,10 @@ export function createDragOptions({
             // 最大化状態ではドラッグさせない（念のためのガード）
             if (rootNode.hasAttribute('data-maximized')) return;
 
+            // ドラッグ開始時の画面上端からの距離を記録する。
+            // transform側で上方向への移動量を制限し、ウィンドウが画面外へ逃げないようにする。
+            rootNode._dragStartTop = rootNode.getBoundingClientRect().top;
+
             // タイリング先のプレビューを表示開始
             onDragStart(rootNode);
 
@@ -34,6 +38,12 @@ export function createDragOptions({
             // ドラッグ中は iframe がイベントを奪うのを防ぐ
             const iframe = rootNode.querySelector('iframe');
             if (iframe) iframe.style.pointerEvents = 'none';
+        },
+        // 上端より上へは移動させない。上端に到達した状態でドロップすれば最大化処理へ進む。
+        transform: ({ offsetX, offsetY, rootNode }) => {
+            const minOffsetY = -(rootNode._dragStartTop ?? 0);
+            const boundedOffsetY = Math.max(offsetY, minOffsetY);
+            return `translate3d(${offsetX}px, ${boundedOffsetY}px, 0)`;
         },
         onDragEnd: ({ rootNode }) => {
             // タイリング先プレビュー用の pointermove を解除
