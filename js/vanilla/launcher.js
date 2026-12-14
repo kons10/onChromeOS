@@ -4,8 +4,7 @@
 // - グリッドからアプリを起動（openApp: 既存ウィンドウの復元 or 新規作成）
 // - 「URL からウィンドウを開く」で従来の URL ダイアログを引き続き利用できる
 
-import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
-import { focusWindow, nextZIndex, setupWindowButtons, createWindowDragOptions } from './window-manager.js';
+import { focusWindow, nextZIndex, initializeWindow } from './window-manager.js';
 import { APP_DEFS, APP_LIST, GENERIC_APP_ICON } from './apps.js';
 
 // ---------------------------------------------------------------------------
@@ -325,18 +324,8 @@ export function createNewWindow(url, title, appId) {
     const windowEl = createWindowElement(appId, url, title);
     document.querySelector('main').appendChild(windowEl);
 
-    // ウィンドウのボタンイベントを設定（window-manager.js の共有関数を利用）
-    setupWindowButtons(windowEl);
-
-    // ドラッグ・リサイズを初期化
-    const rect = windowEl.getBoundingClientRect();
-    windowEl.style.left = `${rect.left}px`;
-    windowEl.style.top = `${rect.top}px`;
-    windowEl.style.transform = 'none';
-    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
-
-    // リサイズハンドルを設定
-    setupResizeHandles(windowEl);
+    // 初期ウィンドウと同じ共通初期化経路を利用する。
+    initializeWindow(windowEl);
 
     // フォーカス
     focusWindow(windowEl);
@@ -350,134 +339,6 @@ export function createNewWindow(url, title, appId) {
     return windowEl;
 }
 
-// リサイズハンドルの設定（window.jsのinitWindowResizeから必要な部分を抽出・調整）
-function setupResizeHandles(windowEl) {
-    const minWidth = 300;
-    const minHeight = 200;
-
-    const overlay = document.createElement('div');
-    overlay.style.position = 'fixed';
-    overlay.style.inset = '0';
-    overlay.style.zIndex = '9999';
-    overlay.style.backgroundColor = 'transparent';
-
-    let isResizing = false;
-    let activeWindow = null;
-    let currentHandle = null;
-    let startX, startY, startWidth, startHeight, startLeft, startTop;
-    let rafId = null;
-
-    function startResize(e, handle) {
-        if (windowEl.hasAttribute('data-maximized')) return;
-        isResizing = true;
-        activeWindow = windowEl;
-        currentHandle = handle;
-        windowEl.classList.add('resizing');
-
-        const cursor = window.getComputedStyle(handle).cursor;
-        overlay.style.cursor = cursor;
-        document.body.appendChild(overlay);
-
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-        startX = clientX;
-        startY = clientY;
-
-        const rect = windowEl.getBoundingClientRect();
-        startWidth = rect.width;
-        startHeight = rect.height;
-        startLeft = rect.left;
-        startTop = rect.top;
-
-        e.preventDefault();
-    }
-
-    function handleResize(clientX, clientY) {
-        if (!isResizing || !activeWindow) return;
-
-        const deltaX = clientX - startX;
-        const deltaY = clientY - startY;
-
-        let newWidth = startWidth;
-        let newHeight = startHeight;
-        let newLeft = startLeft;
-        let newTop = startTop;
-
-        const isRight = currentHandle.classList.contains('handle-r') || currentHandle.classList.contains('handle-tr') || currentHandle.classList.contains('handle-br');
-        const isLeft = currentHandle.classList.contains('handle-l') || currentHandle.classList.contains('handle-tl') || currentHandle.classList.contains('handle-bl');
-        const isBottom = currentHandle.classList.contains('handle-b') || currentHandle.classList.contains('handle-bl') || currentHandle.classList.contains('handle-br');
-        const isTop = currentHandle.classList.contains('handle-t') || currentHandle.classList.contains('handle-tl') || currentHandle.classList.contains('handle-tr');
-
-        if (isRight) {
-            newWidth = Math.max(minWidth, startWidth + deltaX);
-        } else if (isLeft) {
-            const calculatedWidth = startWidth - deltaX;
-            if (calculatedWidth >= minWidth) {
-                newWidth = calculatedWidth;
-                newLeft = startLeft + deltaX;
-            } else {
-                newWidth = minWidth;
-                newLeft = startLeft + (startWidth - minWidth);
-            }
-        }
-
-        if (isBottom) {
-            newHeight = Math.max(minHeight, startHeight + deltaY);
-        } else if (isTop) {
-            const calculatedHeight = startHeight - deltaY;
-            if (calculatedHeight >= minHeight) {
-                newHeight = calculatedHeight;
-                newTop = startTop + deltaY;
-            } else {
-                newHeight = minHeight;
-                newTop = startTop + (startHeight - minHeight);
-            }
-        }
-
-        if (!rafId) {
-            rafId = requestAnimationFrame(() => {
-                windowEl.style.width = `${newWidth}px`;
-                windowEl.style.height = `${newHeight}px`;
-                windowEl.style.left = `${newLeft}px`;
-                windowEl.style.top = `${newTop}px`;
-                rafId = null;
-            });
-        }
-    }
-
-    function endResize() {
-        if (isResizing) {
-            isResizing = false;
-            if (activeWindow) {
-                activeWindow.classList.remove('resizing');
-            }
-            activeWindow = null;
-            currentHandle = null;
-            if (overlay.parentNode) {
-                document.body.removeChild(overlay);
-            }
-            if (rafId) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-            }
-        }
-    }
-
-    const handles = windowEl.querySelectorAll('.resize-handle');
-    handles.forEach(handle => {
-        handle.addEventListener('mousedown', (e) => startResize(e, handle));
-        handle.addEventListener('touchstart', (e) => startResize(e, handle), { passive: false });
-    });
-
-    overlay.addEventListener('mousemove', (e) => handleResize(e.clientX, e.clientY));
-    overlay.addEventListener('mouseup', endResize);
-    overlay.addEventListener('touchmove', (e) => {
-        const touch = e.touches[0];
-        handleResize(touch.clientX, touch.clientY);
-    }, { passive: false });
-    overlay.addEventListener('touchend', endResize);
-}
 
 // ---------------------------------------------------------------------------
 // ランチャー（アプリグリッド）
