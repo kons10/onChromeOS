@@ -2,7 +2,7 @@
 // 最大化/最小化に加えて、エッジへのドラッグ（スナップ）とその復元を管理する。
 
 import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
-import { initWindowDrag, createDragOptions } from './window.js';
+import { createDragOptions } from './window.js';
 import { initWindowResize } from './window-resize.js';
 
 /** Build drag behavior using callbacks owned by this window manager. */
@@ -525,15 +525,4 @@ export function disposeWindow(windowEl) {
 export function initWindowManager() {
     document.querySelectorAll('.window').forEach(initializeWindow);
 }
-// 各ウィンドウの初期化
-export function initWindowManager() {
-    const windows = document.querySelectorAll('.window');
 
-    windows.forEach(windowEl => {
-        setupWindowButtons(windowEl);
-    });
-
-    // ドラッグ＆リサイズを初期化
-    initWindowDrag(createWindowDragOptions);
-    initWindowResize();
-}
