@@ -548,6 +548,5 @@ export function initLauncher() {
         toggleLauncher();
     });
 
-    // ウィンドウが閉じられた時のシェルフボタン自動削除を初期化
-    initWindowClosedListener();
+    // シェルフボタンの削除は shelf.js が window-closed イベントを担当する。
 }
