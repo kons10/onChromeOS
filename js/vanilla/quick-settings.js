@@ -4,6 +4,8 @@
 import { readJSON, writeJSON } from '../core/storage.js';
 import { createStore } from '../core/store.js';
 
+let lifecycle = null;
+
 const STORAGE_KEY = 'chromeos-web-dummy.quick-settings';
 const DEFAULT_STATE = { wifi: true, bluetooth: true, dark: false };
 
@@ -17,7 +19,6 @@ let isOpen = false;
 
 let panelEl = null;
 let pillEl = null;
-let clockIntervalId = null;
 let els = { time: null, date: null, wifi: null, bluetooth: null, dark: null };
 
 function loadState() {
@@ -104,9 +105,9 @@ function buildPanel() {
     els.bluetooth = panelEl.querySelector('[data-qs="bluetooth"]');
     els.dark = panelEl.querySelector('[data-qs="dark"]');
 
-    els.wifi.addEventListener('change', () => updateSetting('wifi', els.wifi.selected));
-    els.bluetooth.addEventListener('change', () => updateSetting('bluetooth', els.bluetooth.selected));
-    els.dark.addEventListener('change', () => updateSetting('dark', els.dark.selected));
+    listen(els.wifi, 'change', () => updateSetting('wifi', els.wifi.selected));
+    listen(els.bluetooth, 'change', () => updateSetting('bluetooth', els.bluetooth.selected));
+    listen(els.dark, 'change', () => updateSetting('dark', els.dark.selected));
 }
 
 export function openQuickSettings() {
@@ -134,7 +135,13 @@ export function toggleQuickSettings() {
 }
 
 /** クイック設定を初期化：状態の読込・シェルフの pill への開閉イベント登録。 */
-export function initQuickSettings() {
+function listen(target, type, listener, options) {
+    if (lifecycle) lifecycle.listen(target, type, listener, options);
+    else target.addEventListener(type, listener, options);
+}
+
+export function initQuickSettings(ownerLifecycle = null) {
+    lifecycle = ownerLifecycle;
     loadState();
 
     pillEl = document.querySelector('.status-pill');
@@ -147,25 +154,29 @@ export function initQuickSettings() {
     pillEl.setAttribute('tabindex', '0');
     pillEl.setAttribute('aria-haspopup', 'dialog');
 
-    pillEl.addEventListener('click', (event) => {
+    listen(pillEl, 'click', (event) => {
         event.stopPropagation();
         toggleQuickSettings();
     });
-    pillEl.addEventListener('keydown', (event) => {
+    listen(pillEl, 'keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             toggleQuickSettings();
         }
     });
 
-    document.addEventListener('pointerdown', (event) => {
+    listen(document, 'pointerdown', (event) => {
         if (!isOpen) return;
         if (panelEl?.contains(event.target) || pillEl?.contains(event.target)) return;
         closeQuickSettings();
     });
 
-    if (clockIntervalId === null) {
-        clockIntervalId = window.setInterval(() => {
+    if (lifecycle) {
+        lifecycle.interval(() => {
+            if (isOpen) updatePanelClock();
+        }, 1000);
+    } else {
+        window.setInterval(() => {
             if (isOpen) updatePanelClock();
         }, 1000);
     }
