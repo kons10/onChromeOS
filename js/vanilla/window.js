@@ -1,5 +1,4 @@
 // window.js - ウィンドウのドラッグ＆リサイズ機能
-import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
 // Drag behavior is configured by the window manager through callbacks.
 // This module deliberately has no dependency on window-manager.js.
 
@@ -54,17 +53,4 @@ export function createDragOptions({
             onDragEnd(rootNode);
         },
     };
-}
-
-export function initWindowDrag(createOptions = createDragOptions) {
-    document.querySelectorAll('.window').forEach(windowEl => {
-        // 初期位置を絶対座標に固定（CSS の translateX(-50%) 中央寄せから切り替え）
-        const rect = windowEl.getBoundingClientRect();
-        windowEl.style.left = `${rect.left}px`;
-        windowEl.style.top = `${rect.top}px`;
-        windowEl.style.transform = 'none';
-
-        // neodrag インスタンスを生成して保持（window-manager.js から操作可能にする）
-        windowEl._dragInstance = new Draggable(windowEl, createOptions());
-    });
 }
