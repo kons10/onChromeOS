@@ -3,6 +3,7 @@
 
 import { readJSON, writeJSON } from '../core/storage.js';
 import { createStore } from '../core/store.js';
+import { DESKTOP_EVENTS } from '../core/events.js';
 
 let lifecycle = null;
 
@@ -142,6 +143,8 @@ function listen(target, type, listener, options) {
 
 export function initQuickSettings(ownerLifecycle = null) {
     lifecycle = ownerLifecycle;
+    listen(window, DESKTOP_EVENTS.QUICK_SETTINGS_TOGGLE_REQUEST, toggleQuickSettings);
+    listen(window, DESKTOP_EVENTS.QUICK_SETTINGS_CLOSE_REQUEST, closeQuickSettings);
     loadState();
 
     pillEl = document.querySelector('.status-pill');
