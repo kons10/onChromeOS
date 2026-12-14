@@ -274,6 +274,9 @@ export function maximizeWindow(windowEl) {
     }
 
     windowEl.classList.add('maximizing', 'maximized');
+    // 最大化は containing block や body の flex レイアウトに依存させず、viewport 基準にする。
+    windowEl.style.position = 'fixed';
+    windowEl.style.transform = 'none';
     windowEl.style.left = '0';
     windowEl.style.top = '0';
     windowEl.style.width = '100%';
@@ -295,6 +298,8 @@ export function restoreWindow(windowEl) {
 
     // アニメーション用クラス（最大化→復元 / スナップ→復元 で同じ遷移を使う）
     windowEl.classList.add('maximizing');
+    // 通常ウィンドウの配置方式へ戻してから保存済み座標を適用する。
+    windowEl.style.position = 'absolute';
     restoreGeometry(windowEl);
     windowEl.removeAttribute('data-maximized');
     windowEl.removeAttribute('data-snapped');
