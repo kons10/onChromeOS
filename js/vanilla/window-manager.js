@@ -56,6 +56,7 @@ export function closeWindow(windowEl) {
     if (!content) {
         disposeWindow(windowEl);
         windowEl.remove();
+        notifyShelfModeChange();
         dispatchWindowClosed(windowEl);
         return;
     }
