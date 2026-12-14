@@ -16,8 +16,7 @@
 import {
     focusWindow, maximizeWindow, minimizeWindow, restoreWindow, snapWindow
 } from './window-manager.js';
-import { toggleLauncher, closeLauncher } from './launcher.js';
-import { toggleQuickSettings, closeQuickSettings } from './quick-settings.js';
+import { DESKTOP_EVENTS, emitDesktopEvent } from '../core/events.js';
 
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 
@@ -100,8 +99,8 @@ function onKeyDown(e) {
 
     // Esc: オーバーレイを閉じる（入力欄でも有効）
     if (e.key === 'Escape') {
-        closeLauncher();
-        closeQuickSettings();
+        emitDesktopEvent(DESKTOP_EVENTS.LAUNCHER_CLOSE_REQUEST);
+        emitDesktopEvent(DESKTOP_EVENTS.QUICK_SETTINGS_CLOSE_REQUEST);
         return;
     }
 
@@ -122,7 +121,7 @@ function onKeyDown(e) {
     // Ctrl+Alt+S: クイック設定
     if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        toggleQuickSettings();
+        emitDesktopEvent(DESKTOP_EVENTS.QUICK_SETTINGS_TOGGLE_REQUEST);
         return;
     }
 }
@@ -131,7 +130,7 @@ function onKeyUp(e) {
     if (e.key === 'Meta' || e.key === 'OS') {
         if (metaDown) {
             e.preventDefault();
-            toggleLauncher();
+            emitDesktopEvent(DESKTOP_EVENTS.LAUNCHER_TOGGLE_REQUEST);
         }
         metaDown = false;
     }
