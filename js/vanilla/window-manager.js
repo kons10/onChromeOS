@@ -4,6 +4,16 @@
 import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
 import { initWindowDrag, initWindowResize, createDragOptions } from './window.js';
 
+/** Build drag behavior using callbacks owned by this window manager. */
+export function createWindowDragOptions() {
+    return createDragOptions({
+        onDragStart: startTilePreview,
+        onDragMove: updateTilePreviewPosition,
+        onDragFinish: endTilePreview,
+        onDragEnd: resolveWindowDragEnd,
+    });
+}
+
 // Zインデックスはこのモジュール内部でのみ管理される単調増加カウンタ。
 // かつて window._zIndexCounter でグローバル共有していたが、
 // モジュールのカプセル化のため nextZIndex() 経由で外部に公開する。
@@ -285,7 +295,7 @@ export function restoreWindow(windowEl) {
             windowEl._dragInstance.destroy();
         }
         windowEl.style.transform = 'none';
-        windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
         notifyShelfModeChange();
     };
     windowEl.addEventListener('transitionend', finish, { once: true });
@@ -329,7 +339,7 @@ export function snapWindow(windowEl, region) {
 
     // スナップ中でもドラッグで解除・移動できるようドラッグを有効に保つ
     if (!windowEl._dragInstance) {
-        windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
     }
 }
 
@@ -352,7 +362,7 @@ export function detachWindow(windowEl) {
     delete windowEl.dataset.savedWidth;
     delete windowEl.dataset.savedHeight;
 
-    windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
 }
 
 /**
@@ -394,7 +404,7 @@ export function resolveWindowDragEnd(windowEl) {
 
     // 通常の浮遊ドラッグ: transform位置をinline化して確定（復元位置の正確化）
     materializePosition(windowEl);
-    windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
 }
 
 // ---------------------------------------------------------------------------
@@ -466,6 +476,6 @@ export function initWindowManager() {
     });
 
     // ドラッグ＆リサイズを初期化
-    initWindowDrag();
+    initWindowDrag(createWindowDragOptions);
     initWindowResize();
 }
