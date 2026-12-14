@@ -5,8 +5,7 @@
 // - 「URL からウィンドウを開く」で従来の URL ダイアログを引き続き利用できる
 
 import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
-import { focusWindow, nextZIndex, setupWindowButtons } from './window-manager.js';
-import { createDragOptions } from './window.js';
+import { focusWindow, nextZIndex, setupWindowButtons, createWindowDragOptions } from './window-manager.js';
 import { APP_DEFS, APP_LIST, GENERIC_APP_ICON } from './apps.js';
 
 // ---------------------------------------------------------------------------
@@ -334,7 +333,7 @@ export function createNewWindow(url, title, appId) {
     windowEl.style.left = `${rect.left}px`;
     windowEl.style.top = `${rect.top}px`;
     windowEl.style.transform = 'none';
-    windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
 
     // リサイズハンドルを設定
     setupResizeHandles(windowEl);
