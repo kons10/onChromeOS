@@ -1,6 +1,6 @@
 // shelf.js — ChromeOS Shelf（タスクバー）の初期化・ロジック
 
-import { openApp } from './launcher.js';
+import { DESKTOP_EVENTS, emitDesktopEvent } from '../core/events.js';
 
 /**
  * hasLargeWindow の変更を監視してシェルフモードを切り替え。
@@ -56,7 +56,7 @@ function initAppButtons() {
 
     buttons.forEach(btn => {
         btn.addEventListener('click', () => {
-            openApp(btn.dataset.appId);
+            emitDesktopEvent(DESKTOP_EVENTS.APP_LAUNCH_REQUEST, { appId: btn.dataset.appId });
         });
     });
 }
@@ -97,7 +97,32 @@ function initActiveAppTracking() {
 /**
  * シェルフシステム全体を初期化。
  */
+function initDynamicShelfButtons() {
+    window.addEventListener(DESKTOP_EVENTS.SHELF_APP_REGISTER, event => {
+        const { appId, title, icon } = event.detail || {};
+        if (!appId || !title || !icon) return;
+        const shelfCenter = document.querySelector('.shelf-center');
+        if (!shelfCenter || shelfCenter.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`)) return;
+        const btn = document.createElement('md-icon-button');
+        btn.className = 'shelf-app-btn';
+        btn.dataset.appId = appId;
+        btn.title = title;
+        btn.setAttribute('aria-label', title);
+        btn.innerHTML = `<md-icon class="shelf-icon">${icon}</md-icon>`;
+        btn.addEventListener('click', () => {
+            emitDesktopEvent(DESKTOP_EVENTS.APP_LAUNCH_REQUEST, { appId });
+        });
+        shelfCenter.appendChild(btn);
+    });
+    window.addEventListener('window-closed', event => {
+        const appId = event.detail?.appId;
+        if (!appId?.startsWith('app-')) return;
+        document.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`)?.remove();
+    });
+}
+
 export function initShelf() {
+    initDynamicShelfButtons();
     initShelfModeListener();
     initClock();
     initAppButtons();
