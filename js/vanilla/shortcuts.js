@@ -88,6 +88,7 @@ function cycleWindow(dir) {
 // 単独の Meta キー押下（ランチャー用）の記録。keyup と keydown は別イベント
 // オブジェクトなので、モジュールレベルのフラグで受け渡す。
 let metaDown = false;
+let activeLifecycle = null;
 
 function onKeyDown(e) {
     if (e.key === 'Meta' || e.key === 'OS') {
@@ -138,8 +139,22 @@ function onKeyUp(e) {
 
 /**
  * ショートカット全体を初期化。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
  */
-export function initShortcuts() {
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+export function initShortcuts(lifecycle) {
+    if (!lifecycle || lifecycle.disposed) return;
+    if (activeLifecycle === lifecycle) return;
+
+    activeLifecycle = lifecycle;
+    metaDown = false;
+
+    lifecycle.add(() => {
+        metaDown = false;
+        if (activeLifecycle === lifecycle) {
+            activeLifecycle = null;
+        }
+    });
+
+    lifecycle.listen(window, 'keydown', onKeyDown);
+    lifecycle.listen(window, 'keyup', onKeyUp);
 }
