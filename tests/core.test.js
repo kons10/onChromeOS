@@ -64,3 +64,22 @@ test('lifecycle immediately runs resources added after disposal', () => {
 
     assert.equal(cleaned, true);
 });
+
+test('lifecycle clears intervals on dispose', () => {
+    const lifecycle = createLifecycle();
+    const originalSetInterval = globalThis.setInterval;
+    const originalClearInterval = globalThis.clearInterval;
+    let clearedId = null;
+
+    globalThis.setInterval = () => 42;
+    globalThis.clearInterval = (id) => { clearedId = id; };
+
+    try {
+        lifecycle.interval(() => {}, 10000);
+        lifecycle.dispose();
+        assert.equal(clearedId, 42);
+    } finally {
+        globalThis.setInterval = originalSetInterval;
+        globalThis.clearInterval = originalClearInterval;
+    }
+});
