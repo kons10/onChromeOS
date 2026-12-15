@@ -21,10 +21,10 @@ function initializeDesktop() {
     splash.setStatus('Initializing desktop');
 
     initWindowManager();
-    initShelf();
-    initLauncher();
+    initShelf(desktopLifecycle);
+    initLauncher(desktopLifecycle);
     initQuickSettings(desktopLifecycle);
-    initShortcuts();
+    initShortcuts(desktopLifecycle);
 
     splash.setStatus('Initializing desktop', 'done');
     splash.finish();
