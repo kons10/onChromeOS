@@ -70,6 +70,16 @@ function applyState() {
     }
 }
 
+function resetPanel() {
+    isOpen = false;
+    panelEl?.remove();
+    panelEl = null;
+    els = { time: null, date: null, wifi: null, bluetooth: null, dark: null };
+    if (pillEl) {
+        pillEl.setAttribute('aria-expanded', 'false');
+    }
+}
+
 function buildPanel() {
     if (panelEl) return;
 
@@ -112,6 +122,7 @@ function buildPanel() {
 }
 
 export function openQuickSettings() {
+    if (lifecycle?.disposed) return;
     buildPanel();
     if (isOpen) return;
     isOpen = true;
@@ -141,8 +152,24 @@ function listen(target, type, listener, options) {
     else target.addEventListener(type, listener, options);
 }
 
+/**
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle> | null} ownerLifecycle
+ */
 export function initQuickSettings(ownerLifecycle = null) {
+    if (ownerLifecycle?.disposed) return;
+    if (ownerLifecycle && lifecycle === ownerLifecycle) return;
+
     lifecycle = ownerLifecycle;
+    if (lifecycle) {
+        lifecycle.add(() => {
+            if (lifecycle === ownerLifecycle) {
+                resetPanel();
+                pillEl = null;
+                lifecycle = null;
+            }
+        });
+    }
+
     listen(window, DESKTOP_EVENTS.QUICK_SETTINGS_TOGGLE_REQUEST, toggleQuickSettings);
     listen(window, DESKTOP_EVENTS.QUICK_SETTINGS_CLOSE_REQUEST, closeQuickSettings);
     loadState();
