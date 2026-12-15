@@ -7,6 +7,7 @@
 import { focusWindow, nextZIndex, initializeWindow } from './window-manager.js';
 import { APP_DEFS, APP_LIST, GENERIC_APP_ICON } from './apps.js';
 import { DESKTOP_EVENTS, emitDesktopEvent } from '../core/events.js';
+import { createLifecycle } from '../core/lifecycle.js';
 
 // ---------------------------------------------------------------------------
 // URL ダイアログ用のHTMLテンプレート / スタイル
@@ -318,6 +319,8 @@ let launcherSearch = null;
 let launcherGrid = null;
 let launcherOpen = false;
 let launcherBtn = null;
+let activeLifecycle = null;
+let activeDialogLifecycle = null;
 
 // アプリグリッドを初回のみ構築
 function ensureLauncherBuilt() {
@@ -461,9 +464,16 @@ export function toggleLauncher() {
 function showUrlDialog() {
     injectStyles();
 
-    // 既存のダイアログがあれば削除
+    // 既存のダイアログとイベントを破棄
+    if (activeDialogLifecycle) {
+        activeDialogLifecycle.dispose();
+        activeDialogLifecycle = null;
+    }
     const existing = document.querySelector('.launcher-dialog-overlay');
     if (existing) existing.remove();
+
+    const dialogLifecycle = createLifecycle();
+    activeDialogLifecycle = dialogLifecycle;
 
     const overlay = document.createElement('div');
     overlay.innerHTML = DIALOG_HTML;
@@ -472,7 +482,9 @@ function showUrlDialog() {
 
     // アニメーション用に微小遅延
     requestAnimationFrame(() => {
-        dialogEl.classList.add('visible');
+        if (!dialogLifecycle.disposed) {
+            dialogEl.classList.add('visible');
+        }
     });
 
     const form = dialogEl.querySelector('.launcher-form');
@@ -490,33 +502,36 @@ function showUrlDialog() {
         const titleValid = titleInput.value.trim().length > 0;
         createBtn.disabled = !(urlValid && titleValid);
     }
-    urlInput.addEventListener('input', validate);
-    titleInput.addEventListener('input', validate);
+    dialogLifecycle.listen(urlInput, 'input', validate);
+    dialogLifecycle.listen(titleInput, 'input', validate);
     validate();
 
-    // キャンセル
+    // キャンセル / 破棄
     function closeDialog() {
+        if (dialogLifecycle.disposed) return;
+        dialogLifecycle.dispose();
+        if (activeDialogLifecycle === dialogLifecycle) {
+            activeDialogLifecycle = null;
+        }
         dialogEl.classList.remove('visible');
         setTimeout(() => dialogEl.remove(), 200);
     }
 
-    cancelBtn.addEventListener('click', closeDialog);
-    dialogEl.addEventListener('click', (e) => {
+    dialogLifecycle.listen(cancelBtn, 'click', closeDialog);
+    dialogLifecycle.listen(dialogEl, 'click', (e) => {
         if (e.target === dialogEl) closeDialog();
     });
 
     // ESCキーで閉じる
-    function onKeydown(e) {
+    dialogLifecycle.listen(document, 'keydown', (e) => {
         if (e.key === 'Escape') {
             e.stopPropagation();
             closeDialog();
-            document.removeEventListener('keydown', onKeydown);
         }
-    }
-    document.addEventListener('keydown', onKeydown);
+    });
 
     // フォーム送信
-    form.addEventListener('submit', (e) => {
+    dialogLifecycle.listen(form, 'submit', (e) => {
         e.preventDefault();
         const url = urlInput.value.trim();
         const title = titleInput.value.trim();
@@ -524,7 +539,6 @@ function showUrlDialog() {
         if (!isValidUrl(url) || !title) return;
 
         closeDialog();
-        document.removeEventListener('keydown', onKeydown);
 
         // 新しいウィンドウを作成
         createNewWindow(url, title);
@@ -532,11 +546,29 @@ function showUrlDialog() {
     });
 }
 
-// ランチャー初期化
-export function initLauncher() {
-    window.addEventListener(DESKTOP_EVENTS.APP_LAUNCH_REQUEST, event => openApp(event.detail?.appId));
-    window.addEventListener(DESKTOP_EVENTS.LAUNCHER_TOGGLE_REQUEST, toggleLauncher);
-    window.addEventListener(DESKTOP_EVENTS.LAUNCHER_CLOSE_REQUEST, closeLauncher);
+/**
+ * ランチャー初期化。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
+ */
+export function initLauncher(lifecycle) {
+    if (!lifecycle || lifecycle.disposed) return;
+    if (activeLifecycle === lifecycle) return;
+
+    activeLifecycle = lifecycle;
+    lifecycle.add(() => {
+        if (activeDialogLifecycle) {
+            activeDialogLifecycle.dispose();
+            activeDialogLifecycle = null;
+        }
+        if (activeLifecycle === lifecycle) {
+            activeLifecycle = null;
+            launcherBtn = null;
+        }
+    });
+
+    lifecycle.listen(window, DESKTOP_EVENTS.APP_LAUNCH_REQUEST, event => openApp(event.detail?.appId));
+    lifecycle.listen(window, DESKTOP_EVENTS.LAUNCHER_TOGGLE_REQUEST, toggleLauncher);
+    lifecycle.listen(window, DESKTOP_EVENTS.LAUNCHER_CLOSE_REQUEST, closeLauncher);
 
     launcherBtn = document.querySelector('.shelf-left md-icon-button[data-launcher]');
     if (!launcherBtn) {
@@ -544,7 +576,7 @@ export function initLauncher() {
         return;
     }
 
-    launcherBtn.addEventListener('click', () => {
+    lifecycle.listen(launcherBtn, 'click', () => {
         toggleLauncher();
     });
 
