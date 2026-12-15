@@ -16,8 +16,7 @@
 import {
     focusWindow, maximizeWindow, minimizeWindow, restoreWindow, snapWindow
 } from './window-manager.js';
-import { toggleLauncher, closeLauncher } from './launcher.js';
-import { toggleQuickSettings, closeQuickSettings } from './quick-settings.js';
+import { DESKTOP_EVENTS, emitDesktopEvent } from '../core/events.js';
 
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 
@@ -89,6 +88,7 @@ function cycleWindow(dir) {
 // 単独の Meta キー押下（ランチャー用）の記録。keyup と keydown は別イベント
 // オブジェクトなので、モジュールレベルのフラグで受け渡す。
 let metaDown = false;
+let activeLifecycle = null;
 
 function onKeyDown(e) {
     if (e.key === 'Meta' || e.key === 'OS') {
@@ -100,8 +100,8 @@ function onKeyDown(e) {
 
     // Esc: オーバーレイを閉じる（入力欄でも有効）
     if (e.key === 'Escape') {
-        closeLauncher();
-        closeQuickSettings();
+        emitDesktopEvent(DESKTOP_EVENTS.LAUNCHER_CLOSE_REQUEST);
+        emitDesktopEvent(DESKTOP_EVENTS.QUICK_SETTINGS_CLOSE_REQUEST);
         return;
     }
 
@@ -122,7 +122,7 @@ function onKeyDown(e) {
     // Ctrl+Alt+S: クイック設定
     if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        toggleQuickSettings();
+        emitDesktopEvent(DESKTOP_EVENTS.QUICK_SETTINGS_TOGGLE_REQUEST);
         return;
     }
 }
@@ -131,7 +131,7 @@ function onKeyUp(e) {
     if (e.key === 'Meta' || e.key === 'OS') {
         if (metaDown) {
             e.preventDefault();
-            toggleLauncher();
+            emitDesktopEvent(DESKTOP_EVENTS.LAUNCHER_TOGGLE_REQUEST);
         }
         metaDown = false;
     }
@@ -139,8 +139,22 @@ function onKeyUp(e) {
 
 /**
  * ショートカット全体を初期化。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
  */
-export function initShortcuts() {
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+export function initShortcuts(lifecycle) {
+    if (!lifecycle || lifecycle.disposed) return;
+    if (activeLifecycle === lifecycle) return;
+
+    activeLifecycle = lifecycle;
+    metaDown = false;
+
+    lifecycle.add(() => {
+        metaDown = false;
+        if (activeLifecycle === lifecycle) {
+            activeLifecycle = null;
+        }
+    });
+
+    lifecycle.listen(window, 'keydown', onKeyDown);
+    lifecycle.listen(window, 'keyup', onKeyUp);
 }

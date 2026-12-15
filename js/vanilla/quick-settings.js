@@ -1,7 +1,11 @@
 // quick-settings.js — クイック設定パネル
-// シェルフ右端の .status-pill をクリックで開閉する。
-// 大きな時計・日付に加え、Wi-Fi / Bluetooth / ダークテーマ のトグル（md-switch）を持つ。
-// 各トグルの状態は localStorage に永続化し、再読込時にも復元する。
+// UI と操作感は維持し、状態管理・永続化を core に委譲する。
+
+import { readJSON, writeJSON } from '../core/storage.js';
+import { createStore } from '../core/store.js';
+import { DESKTOP_EVENTS } from '../core/events.js';
+
+let lifecycle = null;
 
 const STORAGE_KEY = 'chromeos-web-dummy.quick-settings';
 const DEFAULT_STATE = { wifi: true, bluetooth: true, dark: false };
@@ -10,7 +14,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-let state = { ...DEFAULT_STATE };
+const settingsStore = createStore(DEFAULT_STATE);
+let state = settingsStore.getState();
 let isOpen = false;
 
 let panelEl = null;
@@ -18,22 +23,21 @@ let pillEl = null;
 let els = { time: null, date: null, wifi: null, bluetooth: null, dark: null };
 
 function loadState() {
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-            state = { ...DEFAULT_STATE, ...JSON.parse(raw) };
-        }
-    } catch (e) {
-        /* localStorage が使えない環境ではデフォルトのまま */
-    }
+    const stored = readJSON(STORAGE_KEY, DEFAULT_STATE);
+    const normalized = Object.fromEntries(
+        Object.keys(DEFAULT_STATE).map(key => [key, typeof stored?.[key] === 'boolean' ? stored[key] : DEFAULT_STATE[key]])
+    );
+    state = settingsStore.setState(normalized);
 }
 
 function saveState() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-        /* 同上 */
-    }
+    writeJSON(STORAGE_KEY, state);
+}
+
+function updateSetting(key, value) {
+    state = settingsStore.setState({ ...state, [key]: Boolean(value) });
+    saveState();
+    applyState();
 }
 
 function formatClock(now) {
@@ -54,15 +58,25 @@ function updatePanelClock() {
 
 /** 現在の状態をUI（bodyクラス・スイッチ・シェルフアイコン）へ反映 */
 function applyState() {
-    document.body.classList.toggle('dark-theme', !!state.dark);
+    document.body.classList.toggle('dark-theme', state.dark);
 
-    if (els.wifi) els.wifi.selected = !!state.wifi;
-    if (els.bluetooth) els.bluetooth.selected = !!state.bluetooth;
-    if (els.dark) els.dark.selected = !!state.dark;
+    if (els.wifi) els.wifi.selected = state.wifi;
+    if (els.bluetooth) els.bluetooth.selected = state.bluetooth;
+    if (els.dark) els.dark.selected = state.dark;
 
     if (pillEl) {
         pillEl.classList.toggle('wifi-off', !state.wifi);
         pillEl.setAttribute('aria-expanded', String(isOpen));
+    }
+}
+
+function resetPanel() {
+    isOpen = false;
+    panelEl?.remove();
+    panelEl = null;
+    els = { time: null, date: null, wifi: null, bluetooth: null, dark: null };
+    if (pillEl) {
+        pillEl.setAttribute('aria-expanded', 'false');
     }
 }
 
@@ -102,24 +116,13 @@ function buildPanel() {
     els.bluetooth = panelEl.querySelector('[data-qs="bluetooth"]');
     els.dark = panelEl.querySelector('[data-qs="dark"]');
 
-    els.wifi.addEventListener('change', () => {
-        state.wifi = els.wifi.selected;
-        saveState();
-        applyState();
-    });
-    els.bluetooth.addEventListener('change', () => {
-        state.bluetooth = els.bluetooth.selected;
-        saveState();
-        applyState();
-    });
-    els.dark.addEventListener('change', () => {
-        state.dark = els.dark.selected;
-        saveState();
-        applyState();
-    });
+    listen(els.wifi, 'change', () => updateSetting('wifi', els.wifi.selected));
+    listen(els.bluetooth, 'change', () => updateSetting('bluetooth', els.bluetooth.selected));
+    listen(els.dark, 'change', () => updateSetting('dark', els.dark.selected));
 }
 
 export function openQuickSettings() {
+    if (lifecycle?.disposed) return;
     buildPanel();
     if (isOpen) return;
     isOpen = true;
@@ -127,7 +130,6 @@ export function openQuickSettings() {
     applyState();
     panelEl.classList.add('open');
     panelEl.setAttribute('aria-hidden', 'false');
-    // キーボード操作の起点を最初のスイッチへ
     els.wifi.focus();
 }
 
@@ -140,17 +142,36 @@ export function closeQuickSettings() {
 }
 
 export function toggleQuickSettings() {
-    if (isOpen) {
-        closeQuickSettings();
-    } else {
-        openQuickSettings();
-    }
+    if (isOpen) closeQuickSettings();
+    else openQuickSettings();
+}
+
+/** クイック設定を初期化：状態の読込・シェルフの pill への開閉イベント登録。 */
+function listen(target, type, listener, options) {
+    if (lifecycle) lifecycle.listen(target, type, listener, options);
+    else target.addEventListener(type, listener, options);
 }
 
 /**
- * クイック設定を初期化：状態の読込・シェルフの pill への開閉イベント登録。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle> | null} ownerLifecycle
  */
-export function initQuickSettings() {
+export function initQuickSettings(ownerLifecycle = null) {
+    if (ownerLifecycle?.disposed) return;
+    if (ownerLifecycle && lifecycle === ownerLifecycle) return;
+
+    lifecycle = ownerLifecycle;
+    if (lifecycle) {
+        lifecycle.add(() => {
+            if (lifecycle === ownerLifecycle) {
+                resetPanel();
+                pillEl = null;
+                lifecycle = null;
+            }
+        });
+    }
+
+    listen(window, DESKTOP_EVENTS.QUICK_SETTINGS_TOGGLE_REQUEST, toggleQuickSettings);
+    listen(window, DESKTOP_EVENTS.QUICK_SETTINGS_CLOSE_REQUEST, closeQuickSettings);
     loadState();
 
     pillEl = document.querySelector('.status-pill');
@@ -159,34 +180,36 @@ export function initQuickSettings() {
         return;
     }
 
-    // アクセシビリティ属性を付与（HTML は触らずに済ませる）
     pillEl.setAttribute('role', 'button');
     pillEl.setAttribute('tabindex', '0');
     pillEl.setAttribute('aria-haspopup', 'dialog');
 
-    pillEl.addEventListener('click', (e) => {
-        e.stopPropagation();
+    listen(pillEl, 'click', (event) => {
+        event.stopPropagation();
         toggleQuickSettings();
     });
-    pillEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
+    listen(pillEl, 'keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
             toggleQuickSettings();
         }
     });
 
-    // パネル外クリックで閉じる
-    document.addEventListener('pointerdown', (e) => {
+    listen(document, 'pointerdown', (event) => {
         if (!isOpen) return;
-        if (panelEl && panelEl.contains(e.target)) return;
-        if (pillEl && pillEl.contains(e.target)) return;
+        if (panelEl?.contains(event.target) || pillEl?.contains(event.target)) return;
         closeQuickSettings();
     });
 
-    // 時計の定期更新（パネル表示中のみ意味があるが、処理は軽い）
-    setInterval(() => {
-        if (isOpen) updatePanelClock();
-    }, 1000);
+    if (lifecycle) {
+        lifecycle.interval(() => {
+            if (isOpen) updatePanelClock();
+        }, 1000);
+    } else {
+        window.setInterval(() => {
+            if (isOpen) updatePanelClock();
+        }, 1000);
+    }
 
     applyState();
 }

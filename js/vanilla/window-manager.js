@@ -2,7 +2,18 @@
 // 最大化/最小化に加えて、エッジへのドラッグ（スナップ）とその復元を管理する。
 
 import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
-import { initWindowDrag, initWindowResize, createDragOptions } from './window.js';
+import { createDragOptions } from './window.js';
+import { initWindowResize } from './window-resize.js';
+
+/** Build drag behavior using callbacks owned by this window manager. */
+export function createWindowDragOptions() {
+    return createDragOptions({
+        onDragStart: startTilePreview,
+        onDragMove: updateTilePreviewPosition,
+        onDragFinish: endTilePreview,
+        onDragEnd: resolveWindowDragEnd,
+    });
+}
 
 // Zインデックスはこのモジュール内部でのみ管理される単調増加カウンタ。
 // かつて window._zIndexCounter でグローバル共有していたが、
@@ -38,25 +49,40 @@ export function focusWindow(windowEl) {
 
 // ウィンドウを閉じる
 export function closeWindow(windowEl) {
-    const content = windowEl.querySelector('.window-content');
-    content.classList.add('closing');
+    if (!windowEl || windowEl._isClosing || windowEl._isDisposed) return;
+    windowEl._isClosing = true;
 
-    content.addEventListener('transitionend', () => {
-        content.classList.remove('closing');
+    const content = windowEl.querySelector('.window-content');
+    if (!content) {
+        disposeWindow(windowEl);
         windowEl.remove();
         notifyShelfModeChange();
-        window.dispatchEvent(new CustomEvent('window-closed', { detail: { appId: windowEl.dataset.appId } }));
-    }, { once: true });
+        dispatchWindowClosed(windowEl);
+        return;
+    }
 
-    // transitionendが発火しない場合の保険
-    setTimeout(() => {
-        if (windowEl.parentNode) {
-            content.classList.remove('closing');
-            windowEl.remove();
-            notifyShelfModeChange();
-            window.dispatchEvent(new CustomEvent('window-closed', { detail: { appId: windowEl.dataset.appId } }));
-        }
-    }, 250);
+    content.classList.add('closing');
+    let finished = false;
+
+    const finish = () => {
+        if (finished) return;
+        finished = true;
+        content.removeEventListener('transitionend', finish);
+        content.classList.remove('closing');
+        disposeWindow(windowEl);
+        windowEl.remove();
+        notifyShelfModeChange();
+        dispatchWindowClosed(windowEl);
+    };
+
+    content.addEventListener('transitionend', finish, { once: true });
+    windowEl._closeTimeout = window.setTimeout(finish, 250);
+}
+
+function dispatchWindowClosed(windowEl) {
+    window.dispatchEvent(new CustomEvent('window-closed', {
+        detail: { appId: windowEl.dataset.appId }
+    }));
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +274,9 @@ export function maximizeWindow(windowEl) {
     }
 
     windowEl.classList.add('maximizing', 'maximized');
+    // 最大化は containing block や body の flex レイアウトに依存させず、viewport 基準にする。
+    windowEl.style.position = 'fixed';
+    windowEl.style.transform = 'none';
     windowEl.style.left = '0';
     windowEl.style.top = '0';
     windowEl.style.width = '100%';
@@ -269,6 +298,8 @@ export function restoreWindow(windowEl) {
 
     // アニメーション用クラス（最大化→復元 / スナップ→復元 で同じ遷移を使う）
     windowEl.classList.add('maximizing');
+    // 通常ウィンドウの配置方式へ戻してから保存済み座標を適用する。
+    windowEl.style.position = 'absolute';
     restoreGeometry(windowEl);
     windowEl.removeAttribute('data-maximized');
     windowEl.removeAttribute('data-snapped');
@@ -285,7 +316,7 @@ export function restoreWindow(windowEl) {
             windowEl._dragInstance.destroy();
         }
         windowEl.style.transform = 'none';
-        windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
         notifyShelfModeChange();
     };
     windowEl.addEventListener('transitionend', finish, { once: true });
@@ -329,7 +360,7 @@ export function snapWindow(windowEl, region) {
 
     // スナップ中でもドラッグで解除・移動できるようドラッグを有効に保つ
     if (!windowEl._dragInstance) {
-        windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
     }
 }
 
@@ -352,7 +383,7 @@ export function detachWindow(windowEl) {
     delete windowEl.dataset.savedWidth;
     delete windowEl.dataset.savedHeight;
 
-    windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
 }
 
 /**
@@ -394,7 +425,7 @@ export function resolveWindowDragEnd(windowEl) {
 
     // 通常の浮遊ドラッグ: transform位置をinline化して確定（復元位置の正確化）
     materializePosition(windowEl);
-    windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
+    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
 }
 
 // ---------------------------------------------------------------------------
@@ -426,46 +457,78 @@ export function minimizeWindow(windowEl) {
 
 // ウィンドウのボタンイベントとフォーカスを設定
 export function setupWindowButtons(windowEl) {
-    // クリックでフォーカス
-    windowEl.addEventListener('mousedown', () => focusWindow(windowEl));
-    windowEl.addEventListener('touchstart', () => focusWindow(windowEl), { passive: true });
+    if (windowEl._windowController) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    windowEl._windowController = controller;
 
-    // 閉じるボタン
-    windowEl.querySelector('[data-close]')?.addEventListener('click', () => {
-        closeWindow(windowEl);
-    });
+    windowEl.addEventListener('mousedown', () => focusWindow(windowEl), { signal });
+    windowEl.addEventListener('touchstart', () => focusWindow(windowEl), { passive: true, signal });
 
-    // 最大化ボタン
-    windowEl.querySelector('[data-maximize]')?.addEventListener('click', () => {
-        maximizeWindow(windowEl);
-    });
+    windowEl.querySelector('[data-close]')?.addEventListener('click', () => closeWindow(windowEl), { signal });
+    windowEl.querySelector('[data-maximize]')?.addEventListener('click', () => maximizeWindow(windowEl), { signal });
+    windowEl.querySelector('[data-minimize]')?.addEventListener('click', () => minimizeWindow(windowEl), { signal });
 
-    // 最小化ボタン
-    windowEl.querySelector('[data-minimize]')?.addEventListener('click', () => {
-        minimizeWindow(windowEl);
-    });
-
-    // タイトルバーのダブルクリックで最大化⇔復元（ChromeOS風）
     const titleBar = windowEl.querySelector('.title-bar');
-    titleBar?.addEventListener('dblclick', (e) => {
-        if (e.target.closest('.title-bar-right')) return;
+    titleBar?.addEventListener('dblclick', event => {
+        if (event.target.closest('.title-bar-right')) return;
         if (windowEl.hasAttribute('data-maximized') || windowEl.dataset.snapped) {
             restoreWindow(windowEl);
         } else {
             maximizeWindow(windowEl);
         }
-    });
+    }, { signal });
 }
 
-// 各ウィンドウの初期化
+/** Initialize every behavior owned by a window, both for startup and dynamic creation. */
+export function initializeWindow(windowEl) {
+    if (!windowEl || windowEl._isDisposed) return windowEl;
+
+    setupWindowButtons(windowEl);
+
+    if (!windowEl._dragInstance) {
+        const rect = windowEl.getBoundingClientRect();
+        windowEl.style.left = `${rect.left}px`;
+        windowEl.style.top = `${rect.top}px`;
+        windowEl.style.transform = 'none';
+        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
+    }
+
+    initWindowResize(windowEl);
+    return windowEl;
+}
+
+/** Release all listeners and external resources owned by a window before removal. */
+export function disposeWindow(windowEl) {
+    if (!windowEl || windowEl._isDisposed) return;
+    windowEl._isDisposed = true;
+
+    if (windowEl._closeTimeout !== undefined) {
+        clearTimeout(windowEl._closeTimeout);
+        delete windowEl._closeTimeout;
+    }
+
+    if (windowEl._tilePreviewMoveHandler) {
+        document.removeEventListener('pointermove', windowEl._tilePreviewMoveHandler);
+        windowEl._tilePreviewMoveHandler = null;
+    }
+
+    windowEl._resizeDisposer?.();
+    windowEl._resizeDisposer = null;
+
+    windowEl._windowController?.abort();
+    windowEl._windowController = null;
+
+    if (windowEl._dragInstance) {
+        windowEl._dragInstance.destroy();
+        windowEl._dragInstance = null;
+    }
+
+    if (tilePreviewWindow === windowEl) endTilePreview();
+}
+
+// Initialize pre-existing windows through the same path as dynamically created ones.
 export function initWindowManager() {
-    const windows = document.querySelectorAll('.window');
-
-    windows.forEach(windowEl => {
-        setupWindowButtons(windowEl);
-    });
-
-    // ドラッグ＆リサイズを初期化
-    initWindowDrag();
-    initWindowResize();
+    document.querySelectorAll('.window').forEach(initializeWindow);
 }
+

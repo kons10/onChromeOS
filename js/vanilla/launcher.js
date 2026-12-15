@@ -4,10 +4,10 @@
 // - グリッドからアプリを起動（openApp: 既存ウィンドウの復元 or 新規作成）
 // - 「URL からウィンドウを開く」で従来の URL ダイアログを引き続き利用できる
 
-import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
-import { focusWindow, nextZIndex, setupWindowButtons } from './window-manager.js';
-import { createDragOptions } from './window.js';
+import { focusWindow, nextZIndex, initializeWindow } from './window-manager.js';
 import { APP_DEFS, APP_LIST, GENERIC_APP_ICON } from './apps.js';
+import { DESKTOP_EVENTS, emitDesktopEvent } from '../core/events.js';
+import { createLifecycle } from '../core/lifecycle.js';
 
 // ---------------------------------------------------------------------------
 // URL ダイアログ用のHTMLテンプレート / スタイル
@@ -280,38 +280,6 @@ export function openApp(appId) {
     focusWindow(windowEl);
 }
 
-// シェルフのアプリボタンを追加
-function addShelfAppButton(appId, title, icon) {
-    const shelfCenter = document.querySelector('.shelf-center');
-    if (!shelfCenter) return;
-
-    const btn = document.createElement('md-icon-button');
-    btn.className = 'shelf-app-btn';
-    btn.dataset.appId = appId;
-    btn.title = title;
-    btn.setAttribute('aria-label', title);
-    btn.innerHTML = `<md-icon class="shelf-icon">${icon}</md-icon>`;
-
-    // 既存のボタンと同じ動作（共通の openApp に委譲）
-    btn.addEventListener('click', () => {
-        openApp(appId);
-    });
-
-    shelfCenter.appendChild(btn);
-}
-
-// ウィンドウが閉じられた時のシェルフボタン自動削除（カスタムアプリのみ）
-function initWindowClosedListener() {
-    window.addEventListener('window-closed', (e) => {
-        const appId = e.detail.appId;
-        // 動的に作られたカスタムアプリのみシェルフボタンを削除
-        if (appId && appId.startsWith('app-')) {
-            const btn = document.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`);
-            if (btn) btn.remove();
-        }
-    });
-}
-
 // ---------------------------------------------------------------------------
 // 新しいウィンドウの作成と初期化
 // ---------------------------------------------------------------------------
@@ -326,159 +294,21 @@ export function createNewWindow(url, title, appId) {
     const windowEl = createWindowElement(appId, url, title);
     document.querySelector('main').appendChild(windowEl);
 
-    // ウィンドウのボタンイベントを設定（window-manager.js の共有関数を利用）
-    setupWindowButtons(windowEl);
-
-    // ドラッグ・リサイズを初期化
-    const rect = windowEl.getBoundingClientRect();
-    windowEl.style.left = `${rect.left}px`;
-    windowEl.style.top = `${rect.top}px`;
-    windowEl.style.transform = 'none';
-    windowEl._dragInstance = new Draggable(windowEl, createDragOptions());
-
-    // リサイズハンドルを設定
-    setupResizeHandles(windowEl);
+    // 初期ウィンドウと同じ共通初期化経路を利用する。
+    initializeWindow(windowEl);
 
     // フォーカス
     focusWindow(windowEl);
 
-    // シェルフボタンを追加（既存でなければ）
-    if (!document.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`)) {
-        const def = APP_DEFS[appId];
-        addShelfAppButton(appId, title, def ? def.icon : GENERIC_APP_ICON);
-    }
+    // シェルフ側へ登録を依頼。ボタンDOMの所有権は shelf.js に集約する。
+    const def = APP_DEFS[appId];
+    emitDesktopEvent(DESKTOP_EVENTS.SHELF_APP_REGISTER, {
+        appId, title, icon: def ? def.icon : GENERIC_APP_ICON
+    });
 
     return windowEl;
 }
 
-// リサイズハンドルの設定（window.jsのinitWindowResizeから必要な部分を抽出・調整）
-function setupResizeHandles(windowEl) {
-    const minWidth = 300;
-    const minHeight = 200;
-
-    const overlay = document.createElement('div');
-    overlay.style.position = 'fixed';
-    overlay.style.inset = '0';
-    overlay.style.zIndex = '9999';
-    overlay.style.backgroundColor = 'transparent';
-
-    let isResizing = false;
-    let activeWindow = null;
-    let currentHandle = null;
-    let startX, startY, startWidth, startHeight, startLeft, startTop;
-    let rafId = null;
-
-    function startResize(e, handle) {
-        if (windowEl.hasAttribute('data-maximized')) return;
-        isResizing = true;
-        activeWindow = windowEl;
-        currentHandle = handle;
-        windowEl.classList.add('resizing');
-
-        const cursor = window.getComputedStyle(handle).cursor;
-        overlay.style.cursor = cursor;
-        document.body.appendChild(overlay);
-
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-        startX = clientX;
-        startY = clientY;
-
-        const rect = windowEl.getBoundingClientRect();
-        startWidth = rect.width;
-        startHeight = rect.height;
-        startLeft = rect.left;
-        startTop = rect.top;
-
-        e.preventDefault();
-    }
-
-    function handleResize(clientX, clientY) {
-        if (!isResizing || !activeWindow) return;
-
-        const deltaX = clientX - startX;
-        const deltaY = clientY - startY;
-
-        let newWidth = startWidth;
-        let newHeight = startHeight;
-        let newLeft = startLeft;
-        let newTop = startTop;
-
-        const isRight = currentHandle.classList.contains('handle-r') || currentHandle.classList.contains('handle-tr') || currentHandle.classList.contains('handle-br');
-        const isLeft = currentHandle.classList.contains('handle-l') || currentHandle.classList.contains('handle-tl') || currentHandle.classList.contains('handle-bl');
-        const isBottom = currentHandle.classList.contains('handle-b') || currentHandle.classList.contains('handle-bl') || currentHandle.classList.contains('handle-br');
-        const isTop = currentHandle.classList.contains('handle-t') || currentHandle.classList.contains('handle-tl') || currentHandle.classList.contains('handle-tr');
-
-        if (isRight) {
-            newWidth = Math.max(minWidth, startWidth + deltaX);
-        } else if (isLeft) {
-            const calculatedWidth = startWidth - deltaX;
-            if (calculatedWidth >= minWidth) {
-                newWidth = calculatedWidth;
-                newLeft = startLeft + deltaX;
-            } else {
-                newWidth = minWidth;
-                newLeft = startLeft + (startWidth - minWidth);
-            }
-        }
-
-        if (isBottom) {
-            newHeight = Math.max(minHeight, startHeight + deltaY);
-        } else if (isTop) {
-            const calculatedHeight = startHeight - deltaY;
-            if (calculatedHeight >= minHeight) {
-                newHeight = calculatedHeight;
-                newTop = startTop + deltaY;
-            } else {
-                newHeight = minHeight;
-                newTop = startTop + (startHeight - minHeight);
-            }
-        }
-
-        if (!rafId) {
-            rafId = requestAnimationFrame(() => {
-                windowEl.style.width = `${newWidth}px`;
-                windowEl.style.height = `${newHeight}px`;
-                windowEl.style.left = `${newLeft}px`;
-                windowEl.style.top = `${newTop}px`;
-                rafId = null;
-            });
-        }
-    }
-
-    function endResize() {
-        if (isResizing) {
-            isResizing = false;
-            if (activeWindow) {
-                activeWindow.classList.remove('resizing');
-            }
-            activeWindow = null;
-            currentHandle = null;
-            if (overlay.parentNode) {
-                document.body.removeChild(overlay);
-            }
-            if (rafId) {
-                cancelAnimationFrame(rafId);
-                rafId = null;
-            }
-        }
-    }
-
-    const handles = windowEl.querySelectorAll('.resize-handle');
-    handles.forEach(handle => {
-        handle.addEventListener('mousedown', (e) => startResize(e, handle));
-        handle.addEventListener('touchstart', (e) => startResize(e, handle), { passive: false });
-    });
-
-    overlay.addEventListener('mousemove', (e) => handleResize(e.clientX, e.clientY));
-    overlay.addEventListener('mouseup', endResize);
-    overlay.addEventListener('touchmove', (e) => {
-        const touch = e.touches[0];
-        handleResize(touch.clientX, touch.clientY);
-    }, { passive: false });
-    overlay.addEventListener('touchend', endResize);
-}
 
 // ---------------------------------------------------------------------------
 // ランチャー（アプリグリッド）
@@ -489,6 +319,8 @@ let launcherSearch = null;
 let launcherGrid = null;
 let launcherOpen = false;
 let launcherBtn = null;
+let activeLifecycle = null;
+let activeDialogLifecycle = null;
 
 // アプリグリッドを初回のみ構築
 function ensureLauncherBuilt() {
@@ -632,9 +464,16 @@ export function toggleLauncher() {
 function showUrlDialog() {
     injectStyles();
 
-    // 既存のダイアログがあれば削除
+    // 既存のダイアログとイベントを破棄
+    if (activeDialogLifecycle) {
+        activeDialogLifecycle.dispose();
+        activeDialogLifecycle = null;
+    }
     const existing = document.querySelector('.launcher-dialog-overlay');
     if (existing) existing.remove();
+
+    const dialogLifecycle = createLifecycle();
+    activeDialogLifecycle = dialogLifecycle;
 
     const overlay = document.createElement('div');
     overlay.innerHTML = DIALOG_HTML;
@@ -643,7 +482,9 @@ function showUrlDialog() {
 
     // アニメーション用に微小遅延
     requestAnimationFrame(() => {
-        dialogEl.classList.add('visible');
+        if (!dialogLifecycle.disposed) {
+            dialogEl.classList.add('visible');
+        }
     });
 
     const form = dialogEl.querySelector('.launcher-form');
@@ -661,33 +502,36 @@ function showUrlDialog() {
         const titleValid = titleInput.value.trim().length > 0;
         createBtn.disabled = !(urlValid && titleValid);
     }
-    urlInput.addEventListener('input', validate);
-    titleInput.addEventListener('input', validate);
+    dialogLifecycle.listen(urlInput, 'input', validate);
+    dialogLifecycle.listen(titleInput, 'input', validate);
     validate();
 
-    // キャンセル
+    // キャンセル / 破棄
     function closeDialog() {
+        if (dialogLifecycle.disposed) return;
+        dialogLifecycle.dispose();
+        if (activeDialogLifecycle === dialogLifecycle) {
+            activeDialogLifecycle = null;
+        }
         dialogEl.classList.remove('visible');
         setTimeout(() => dialogEl.remove(), 200);
     }
 
-    cancelBtn.addEventListener('click', closeDialog);
-    dialogEl.addEventListener('click', (e) => {
+    dialogLifecycle.listen(cancelBtn, 'click', closeDialog);
+    dialogLifecycle.listen(dialogEl, 'click', (e) => {
         if (e.target === dialogEl) closeDialog();
     });
 
     // ESCキーで閉じる
-    function onKeydown(e) {
+    dialogLifecycle.listen(document, 'keydown', (e) => {
         if (e.key === 'Escape') {
             e.stopPropagation();
             closeDialog();
-            document.removeEventListener('keydown', onKeydown);
         }
-    }
-    document.addEventListener('keydown', onKeydown);
+    });
 
     // フォーム送信
-    form.addEventListener('submit', (e) => {
+    dialogLifecycle.listen(form, 'submit', (e) => {
         e.preventDefault();
         const url = urlInput.value.trim();
         const title = titleInput.value.trim();
@@ -695,7 +539,6 @@ function showUrlDialog() {
         if (!isValidUrl(url) || !title) return;
 
         closeDialog();
-        document.removeEventListener('keydown', onKeydown);
 
         // 新しいウィンドウを作成
         createNewWindow(url, title);
@@ -703,18 +546,39 @@ function showUrlDialog() {
     });
 }
 
-// ランチャー初期化
-export function initLauncher() {
+/**
+ * ランチャー初期化。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
+ */
+export function initLauncher(lifecycle) {
+    if (!lifecycle || lifecycle.disposed) return;
+    if (activeLifecycle === lifecycle) return;
+
+    activeLifecycle = lifecycle;
+    lifecycle.add(() => {
+        if (activeDialogLifecycle) {
+            activeDialogLifecycle.dispose();
+            activeDialogLifecycle = null;
+        }
+        if (activeLifecycle === lifecycle) {
+            activeLifecycle = null;
+            launcherBtn = null;
+        }
+    });
+
+    lifecycle.listen(window, DESKTOP_EVENTS.APP_LAUNCH_REQUEST, event => openApp(event.detail?.appId));
+    lifecycle.listen(window, DESKTOP_EVENTS.LAUNCHER_TOGGLE_REQUEST, toggleLauncher);
+    lifecycle.listen(window, DESKTOP_EVENTS.LAUNCHER_CLOSE_REQUEST, closeLauncher);
+
     launcherBtn = document.querySelector('.shelf-left md-icon-button[data-launcher]');
     if (!launcherBtn) {
         console.warn('Launcher button not found');
         return;
     }
 
-    launcherBtn.addEventListener('click', () => {
+    lifecycle.listen(launcherBtn, 'click', () => {
         toggleLauncher();
     });
 
-    // ウィンドウが閉じられた時のシェルフボタン自動削除を初期化
-    initWindowClosedListener();
+    // シェルフボタンの削除は shelf.js が window-closed イベントを担当する。
 }
