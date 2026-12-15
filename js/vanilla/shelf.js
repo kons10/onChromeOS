@@ -2,12 +2,15 @@
 
 import { DESKTOP_EVENTS, emitDesktopEvent } from '../core/events.js';
 
+let activeLifecycle = null;
+
 /**
  * hasLargeWindow の変更を監視してシェルフモードを切り替え。
  * window-manager.js 側で shelf-mode-change カスタムイベントをdispatchする。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
  */
-function initShelfModeListener() {
-    window.addEventListener('shelf-mode-change', (e) => {
+function initShelfModeListener(lifecycle) {
+    lifecycle.listen(window, 'shelf-mode-change', (e) => {
         syncShelfMode(e.detail.hasLarge);
     });
 }
@@ -26,8 +29,9 @@ function syncShelfMode(hasLarge) {
 
 /**
  * ステータスバーの日時をリアルタイムで更新。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
  */
-function initClock() {
+function initClock(lifecycle) {
     const dateEl = document.querySelector('#shelf-date');
     const timeEl = document.querySelector('#shelf-time');
     if (!dateEl || !timeEl) return;
@@ -44,33 +48,34 @@ function initClock() {
     }
 
     tick();
-    setInterval(tick, 10000); // 10秒ごとに更新
+    lifecycle.interval(tick, 10000); // 10秒ごとに更新
 }
 
 /**
- * シェルフのアプリボタンとウィンドウを連携させる。
+ * シェルフのアプリボタンのクリックを親コンテナで委譲して受け取る。
  * 起動処理（作成/復元/フォーカス）は launcher.js の openApp に集約。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
  */
-function initAppButtons() {
-    const buttons = document.querySelectorAll('.shelf-app-btn');
+function initAppButtons(lifecycle) {
+    const shelfCenter = document.querySelector('.shelf-center');
+    if (!shelfCenter) return;
 
-    buttons.forEach(btn => {
-        btn.addEventListener('click', () => {
-            emitDesktopEvent(DESKTOP_EVENTS.APP_LAUNCH_REQUEST, { appId: btn.dataset.appId });
-        });
+    lifecycle.listen(shelfCenter, 'click', (event) => {
+        const btn = event.target.closest('.shelf-app-btn');
+        if (!btn || !shelfCenter.contains(btn)) return;
+        emitDesktopEvent(DESKTOP_EVENTS.APP_LAUNCH_REQUEST, { appId: btn.dataset.appId });
     });
 }
 
 /**
  * アクティブウィンドウに対応するシェルフボタンのインジケーターを更新。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
  */
-function initActiveAppTracking() {
+function initActiveAppTracking(lifecycle) {
     const updateActiveApp = () => {
-        // focusedウィンドウのapp-idを取得
         const focusedWindow = document.querySelector('.window.window-focused');
         const focusedAppId = focusedWindow?.dataset?.appId || '';
 
-        // シェルフボタンのactive-appクラスを更新
         document.querySelectorAll('.shelf-app-btn').forEach(btn => {
             if (btn.dataset.appId === focusedAppId) {
                 btn.classList.add('active-app');
@@ -80,12 +85,12 @@ function initActiveAppTracking() {
         });
     };
 
-    document.addEventListener('mousedown', updateActiveApp);
-    document.addEventListener('touchstart', updateActiveApp, { passive: true });
-    
+    lifecycle.listen(document, 'mousedown', updateActiveApp);
+    lifecycle.listen(document, 'touchstart', updateActiveApp, { passive: true });
+
     // ウィンドウが閉じられた時の追従
-    window.addEventListener('window-closed', (e) => {
-        const appId = e.detail.appId;
+    lifecycle.listen(window, 'window-closed', (e) => {
+        const appId = e.detail?.appId;
         const btn = document.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`);
         if (btn) {
             btn.classList.remove('active-app');
@@ -95,36 +100,51 @@ function initActiveAppTracking() {
 }
 
 /**
- * シェルフシステム全体を初期化。
+ * 動的に追加・削除されるシェルフボタンを管理。
+ * クリックイベントは initAppButtons のイベント委譲でまとめて拾う。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
  */
-function initDynamicShelfButtons() {
-    window.addEventListener(DESKTOP_EVENTS.SHELF_APP_REGISTER, event => {
+function initDynamicShelfButtons(lifecycle) {
+    lifecycle.listen(window, DESKTOP_EVENTS.SHELF_APP_REGISTER, event => {
         const { appId, title, icon } = event.detail || {};
         if (!appId || !title || !icon) return;
         const shelfCenter = document.querySelector('.shelf-center');
         if (!shelfCenter || shelfCenter.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`)) return;
+
         const btn = document.createElement('md-icon-button');
         btn.className = 'shelf-app-btn';
         btn.dataset.appId = appId;
         btn.title = title;
         btn.setAttribute('aria-label', title);
         btn.innerHTML = `<md-icon class="shelf-icon">${icon}</md-icon>`;
-        btn.addEventListener('click', () => {
-            emitDesktopEvent(DESKTOP_EVENTS.APP_LAUNCH_REQUEST, { appId });
-        });
         shelfCenter.appendChild(btn);
     });
-    window.addEventListener('window-closed', event => {
+
+    lifecycle.listen(window, 'window-closed', event => {
         const appId = event.detail?.appId;
         if (!appId?.startsWith('app-')) return;
         document.querySelector(`.shelf-app-btn[data-app-id="${appId}"]`)?.remove();
     });
 }
 
-export function initShelf() {
-    initDynamicShelfButtons();
-    initShelfModeListener();
-    initClock();
-    initAppButtons();
-    initActiveAppTracking();
+/**
+ * シェルフシステム全体を初期化。
+ * @param {ReturnType<import('../core/lifecycle.js').createLifecycle>} lifecycle
+ */
+export function initShelf(lifecycle) {
+    if (!lifecycle || lifecycle.disposed) return;
+    if (activeLifecycle === lifecycle) return;
+
+    activeLifecycle = lifecycle;
+    lifecycle.add(() => {
+        if (activeLifecycle === lifecycle) {
+            activeLifecycle = null;
+        }
+    });
+
+    initDynamicShelfButtons(lifecycle);
+    initShelfModeListener(lifecycle);
+    initClock(lifecycle);
+    initAppButtons(lifecycle);
+    initActiveAppTracking(lifecycle);
 }
