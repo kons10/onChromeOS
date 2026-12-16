@@ -75,10 +75,17 @@ function initIframeSplash(iframe) {
         handleClick();
     });
 
-    iframe.addEventListener('load', () => {
+    const handleLoad = () => {
         if (state.dismissed) return;
         state.hideTimer = window.setTimeout(dismiss, HIDE_DELAY);
-    }, { once: true });
+    };
+
+    iframe.addEventListener('load', handleLoad, { once: true });
+
+    // main.js の実行前に iframe の load が完了していた場合も取りこぼさない。
+    if (iframe.dataset.windowLoaded === 'true') {
+        handleLoad();
+    }
 }
 
 /**
