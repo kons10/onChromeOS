@@ -1,6 +1,5 @@
 /* shelf.css — ChromeOS Shelf（タスクバー）のスタイル */
 
-/* シェルフ分のスペースを確保 */
 body {
     padding-bottom: 48px;
 }
@@ -20,14 +19,10 @@ body {
     box-sizing: border-box;
     box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.1);
     z-index: 9999;
-
-    /* デフォルト：上の二角だけ丸 */
     border-radius: 24px 24px 0 0;
-
     transition: border-radius 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* hasLargeWindow = true のときは角を完全に直角にする */
 body.shelf-large .shelf-container {
     border-radius: 0;
 }
@@ -44,7 +39,6 @@ body.shelf-large .shelf-container {
     align-items: center;
 }
 
-/* アクティブなアプリのインジケーター */
 .active-app {
     position: relative;
 }
@@ -67,6 +61,7 @@ body.shelf-large .shelf-container {
     justify-content: flex-end;
     align-items: center;
     gap: 8px;
+    min-width: 0;
 }
 
 .status-pill {
@@ -79,6 +74,8 @@ body.shelf-large .shelf-container {
     height: 32px;
     cursor: pointer;
     transition: background 0.2s;
+    white-space: nowrap;
+    max-width: 100%;
 }
 
 .status-pill:hover {
@@ -94,7 +91,37 @@ body.shelf-large .shelf-container {
 .status-icons {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+}
+
+.status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+}
+
+.status-indicator md-icon {
+    font-size: 18px;
+    line-height: 1;
+}
+
+.status-indicator .status-text {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.status-indicator[hidden] {
+    display: none;
+}
+
+#shelf-network-icon,
+#shelf-battery-icon {
+    color: #3c4043;
+}
+
+.status-pill.network-offline #shelf-network-icon {
+    color: #b3261e;
 }
 
 .shelf-icon {
@@ -103,4 +130,19 @@ body.shelf-large .shelf-container {
 
 .shelf-icon.small {
     font-size: 18px;
+}
+
+@media (max-width: 520px) {
+    .status-pill {
+        gap: 8px;
+        padding-inline: 9px;
+    }
+
+    #shelf-network-detail {
+        display: none;
+    }
+
+    .status-icons {
+        gap: 6px;
+    }
 }
