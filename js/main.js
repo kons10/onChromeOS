@@ -2,12 +2,16 @@
 // 起動順序とデスクトップ全体のライフサイクルをここで管理する。
 
 import { splash } from './splash.js';
+import { installWindowSplash } from './window-splash.js';
 import { createLifecycle } from './core/lifecycle.js';
 import { initWindowManager } from './vanilla/window-manager.js';
 import { initShelf } from './vanilla/shelf.js';
 import { initLauncher } from './vanilla/launcher.js';
 import { initQuickSettings } from './vanilla/quick-settings.js';
 import { initShortcuts } from './vanilla/shortcuts.js';
+
+// MWC.JS の読み込みを待つ前に iframe の load を監視する。
+installWindowSplash();
 
 splash.setStatus('Loading MWC.JS');
 
