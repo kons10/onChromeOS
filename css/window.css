@@ -234,3 +234,115 @@ md-icon-button {
     height: 8px;
     cursor: nwse-resize;
 }
+
+
+/* iframe の表示領域と、その上に重ねる window-splash */
+.window-frame {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #7c83f4;
+}
+
+.window-frame iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+.window-splash {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: #7c83f4;
+    color: #fff;
+    opacity: 1;
+    cursor: pointer;
+    transition: opacity 220ms ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.window-splash.window-splash-hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.window-splash-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+}
+
+.window-splash-mark {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    background: #fff;
+}
+
+.window-splash-mark span {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: #f5c542;
+    transform: translate(-10px, -8px) rotate(45deg);
+    animation: window-splash-float 1.2s ease-in-out infinite;
+}
+
+.window-splash-mark span:nth-child(2) {
+    background: #19bda9;
+    transform: translate(10px, -8px) rotate(45deg);
+    animation-delay: 120ms;
+}
+
+.window-splash-mark span:nth-child(3) {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #a9dff0;
+    transform: translateY(18px);
+    animation-delay: 240ms;
+}
+
+.window-splash-label {
+    color: rgba(255, 255, 255, .92);
+    font: 500 13px/1.4 Roboto, system-ui, sans-serif;
+    letter-spacing: .2px;
+}
+
+.window-splash[data-clicks="1"] .window-splash-label::after {
+    content: " · 2";
+}
+
+.window-splash[data-clicks="2"] .window-splash-label::after {
+    content: " · 1";
+}
+
+@keyframes window-splash-float {
+    0%, 100% { opacity: .75; }
+    50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .window-splash-mark span {
+        animation: none;
+    }
+
+    .window-splash {
+        transition-duration: 0ms;
+    }
+}
