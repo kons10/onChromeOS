@@ -4,6 +4,7 @@
 import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
 import { createDragOptions } from './window.js';
 import { initWindowResize } from './window-resize.js';
+import { initWindowSplash } from '../window-splash.js';
 
 /** Build drag behavior using callbacks owned by this window manager. */
 export function createWindowDragOptions() {
@@ -485,6 +486,7 @@ export function initializeWindow(windowEl) {
     if (!windowEl || windowEl._isDisposed) return windowEl;
 
     setupWindowButtons(windowEl);
+    initWindowSplash(windowEl);
 
     if (!windowEl._dragInstance) {
         const rect = windowEl.getBoundingClientRect();
