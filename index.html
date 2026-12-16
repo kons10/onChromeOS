@@ -110,10 +110,16 @@
         </div>
 
         <div class="shelf-right">
-            <div class="status-pill">
+            <div class="status-pill" role="group" aria-label="システムステータス">
                 <div class="status-icons">
-                    <md-icon class="shelf-icon small"></md-icon>
-                    <md-icon class="shelf-icon small"></md-icon>
+                    <span class="status-indicator" id="shelf-network" title="ネットワーク状態">
+                        <md-icon id="shelf-network-icon" aria-hidden="true">wifi</md-icon>
+                        <span class="status-text" id="shelf-network-detail">確認中</span>
+                    </span>
+                    <span class="status-indicator" id="shelf-battery" title="バッテリー状態" hidden>
+                        <md-icon id="shelf-battery-icon" aria-hidden="true">battery_full</md-icon>
+                        <span class="status-text" id="shelf-battery-detail">--%</span>
+                    </span>
                 </div>
                 <span class="status-text" id="shelf-date">--</span>
                 <span class="status-text" id="shelf-time">--:--</span>
