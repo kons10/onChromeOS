@@ -126,5 +126,22 @@
             </div>
         </div>
     </footer>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const theme = localStorage.getItem('onChromeOS-theme');
+    if (theme) {
+        const html = document.documentElement;
+        if (theme === 'dark') {
+            html.style.setProperty('--md-sys-color-primary', '#1f6feb');
+            html.style.setProperty('--md-sys-color-on-surface', '#202124');
+            html.style.setProperty('--md-sys-color-surface', '#fff');
+        } else if (theme === 'light') {
+            html.style.setProperty('--md-sys-color-primary', '#1f6feb');
+            html.style.setProperty('--md-sys-color-on-surface', '#202124');
+            html.style.setProperty('--md-sys-color-surface', '#fff');
+        }
+    }
+});
+</script>
 </body>
 </html>
