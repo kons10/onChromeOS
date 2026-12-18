@@ -319,12 +319,40 @@ let launcherSearch = null;
 let launcherGrid = null;
 let launcherOpen = false;
 let launcherBtn = null;
+let focusRafId = null;
 let activeLifecycle = null;
-let activeDialogLifecycle = null;
+let activeDialogCleanup = null;
 
-// アプリグリッドを初回のみ構築
-function ensureLauncherBuilt() {
-    if (launcherOverlay) return;
+function cancelFocusRaf() {
+    if (focusRafId === null) return;
+    globalThis.cancelAnimationFrame?.(focusRafId);
+    focusRafId = null;
+}
+
+function closeActiveDialogImmediately() {
+    const cleanup = activeDialogCleanup;
+    activeDialogCleanup = null;
+    cleanup?.();
+}
+
+function resetLauncher() {
+    cancelFocusRaf();
+    const shouldRestoreFocus = Boolean(
+        launcherBtn && document.activeElement?.closest?.('.launcher-overlay')
+    );
+    launcherOpen = false;
+    launcherOverlay?.remove();
+    launcherOverlay = null;
+    launcherSearch = null;
+    launcherGrid = null;
+    if (shouldRestoreFocus) {
+        launcherBtn.focus();
+    }
+}
+
+// アプリグリッドを現在の lifecycle のもとで構築
+function ensureLauncherBuilt(lifecycle) {
+    if (launcherOverlay || !lifecycle || lifecycle.disposed) return;
 
     launcherOverlay = document.createElement('div');
     launcherOverlay.className = 'launcher-overlay';
@@ -368,7 +396,7 @@ function ensureLauncherBuilt() {
     }
 
     // タイルクリックで起動して閉じる
-    launcherGrid.addEventListener('click', (e) => {
+    lifecycle.listen(launcherGrid, 'click', (e) => {
         const tile = e.target.closest('.launcher-app');
         if (!tile) return;
         openApp(tile.dataset.appId);
@@ -376,7 +404,7 @@ function ensureLauncherBuilt() {
     });
 
     // 検索フィルタ
-    launcherSearch.addEventListener('input', () => {
+    lifecycle.listen(launcherSearch, 'input', () => {
         const query = launcherSearch.value.trim().toLowerCase();
         launcherGrid.querySelectorAll('.launcher-app').forEach(tile => {
             const label = `${tile.dataset.appId} ${tile.title || tile.querySelector('.launcher-app-name')?.textContent || ''}`.toLowerCase();
@@ -385,7 +413,7 @@ function ensureLauncherBuilt() {
     });
 
     // 検索欄で Enter → 先頭の一致タイルを起動
-    launcherSearch.addEventListener('keydown', (e) => {
+    lifecycle.listen(launcherSearch, 'keydown', (e) => {
         if (e.key !== 'Enter') return;
         const first = launcherGrid.querySelector('.launcher-app:not([hidden])');
         if (first) {
@@ -395,19 +423,19 @@ function ensureLauncherBuilt() {
     });
 
     // URLダイアログを開く
-    urlBtn.addEventListener('click', () => {
+    lifecycle.listen(urlBtn, 'click', () => {
         showUrlDialog();
     });
 
     // オーバーレイ（シート外）クリックで閉じる
-    launcherOverlay.addEventListener('pointerdown', (e) => {
+    lifecycle.listen(launcherOverlay, 'pointerdown', (e) => {
         if (e.target === launcherOverlay) {
             closeLauncher();
         }
     });
 
     // Esc で閉じる（検索欄でのキー入力はそのまま）
-    launcherOverlay.addEventListener('keydown', (e) => {
+    lifecycle.listen(launcherOverlay, 'keydown', (e) => {
         if (e.key === 'Escape') {
             e.stopPropagation();
             closeLauncher();
@@ -417,7 +445,8 @@ function ensureLauncherBuilt() {
 
 /** ランチャーを開く */
 export function openLauncher() {
-    ensureLauncherBuilt();
+    if (!activeLifecycle || activeLifecycle.disposed) return;
+    ensureLauncherBuilt(activeLifecycle);
     if (launcherOpen) return;
 
     launcherOpen = true;
@@ -430,13 +459,17 @@ export function openLauncher() {
     });
 
     // トランジション開始後にフォーカスを移す（表示を待つため1フレーム遅らせる）
-    requestAnimationFrame(() => {
+    cancelFocusRaf();
+    focusRafId = requestAnimationFrame(() => {
+        focusRafId = null;
+        if (!launcherOpen || !launcherSearch || activeLifecycle?.disposed) return;
         launcherSearch.focus();
     });
 }
 
 /** ランチャーを閉じる */
 export function closeLauncher() {
+    cancelFocusRaf();
     if (!launcherOpen || !launcherOverlay) return;
     launcherOpen = false;
     launcherOverlay.classList.remove('open');
@@ -449,6 +482,7 @@ export function closeLauncher() {
 
 /** ランチャーの開閉を切り替える（ショートカット用） */
 export function toggleLauncher() {
+    if (activeLifecycle?.disposed) return;
     if (launcherOpen) {
         closeLauncher();
     } else {
@@ -462,26 +496,55 @@ export function toggleLauncher() {
 
 // URL入力ダイアログを表示（ランチャーの「URLから開く」から呼ばれる）
 function showUrlDialog() {
+    if (activeLifecycle?.disposed) return;
     injectStyles();
 
-    // 既存のダイアログとイベントを破棄
-    if (activeDialogLifecycle) {
-        activeDialogLifecycle.dispose();
-        activeDialogLifecycle = null;
-    }
+    // 既存のダイアログ（フェードアウト待ちを含む）とイベントを即時破棄
+    closeActiveDialogImmediately();
     const existing = document.querySelector('.launcher-dialog-overlay');
     if (existing) existing.remove();
 
     const dialogLifecycle = createLifecycle();
-    activeDialogLifecycle = dialogLifecycle;
 
     const overlay = document.createElement('div');
     overlay.innerHTML = DIALOG_HTML;
     const dialogEl = overlay.firstElementChild;
     document.body.appendChild(dialogEl);
 
+    let removeTimer = null;
+    let removed = false;
+    let openRafId = null;
+
+    const removeDialogEl = () => {
+        if (removeTimer !== null) {
+            globalThis.clearTimeout(removeTimer);
+            removeTimer = null;
+        }
+        if (removed) return;
+        removed = true;
+        dialogEl.remove();
+        if (activeDialogCleanup === destroyImmediately) {
+            activeDialogCleanup = null;
+        }
+    };
+
+    const destroyImmediately = () => {
+        dialogLifecycle.dispose();
+        removeDialogEl();
+    };
+
+    activeDialogCleanup = destroyImmediately;
+
+    dialogLifecycle.add(() => {
+        if (openRafId !== null) {
+            globalThis.cancelAnimationFrame?.(openRafId);
+            openRafId = null;
+        }
+    });
+
     // アニメーション用に微小遅延
-    requestAnimationFrame(() => {
+    openRafId = requestAnimationFrame(() => {
+        openRafId = null;
         if (!dialogLifecycle.disposed) {
             dialogEl.classList.add('visible');
         }
@@ -506,15 +569,12 @@ function showUrlDialog() {
     dialogLifecycle.listen(titleInput, 'input', validate);
     validate();
 
-    // キャンセル / 破棄
+    // キャンセル / 破棄（通常操作時はフェードアウト後に要素を除去）
     function closeDialog() {
         if (dialogLifecycle.disposed) return;
         dialogLifecycle.dispose();
-        if (activeDialogLifecycle === dialogLifecycle) {
-            activeDialogLifecycle = null;
-        }
         dialogEl.classList.remove('visible');
-        setTimeout(() => dialogEl.remove(), 200);
+        removeTimer = globalThis.setTimeout(removeDialogEl, 200);
     }
 
     dialogLifecycle.listen(cancelBtn, 'click', closeDialog);
@@ -556,10 +616,8 @@ export function initLauncher(lifecycle) {
 
     activeLifecycle = lifecycle;
     lifecycle.add(() => {
-        if (activeDialogLifecycle) {
-            activeDialogLifecycle.dispose();
-            activeDialogLifecycle = null;
-        }
+        closeActiveDialogImmediately();
+        resetLauncher();
         if (activeLifecycle === lifecycle) {
             activeLifecycle = null;
             launcherBtn = null;

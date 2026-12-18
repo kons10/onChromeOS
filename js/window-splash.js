@@ -1,5 +1,7 @@
 // window-splash.js — iframe の表示領域に重ねる、ウィンドウ単位の読み込みスプラッシュ。
 
+import { createLifecycle } from './core/lifecycle.js';
+
 const HIDE_DELAY = 700;
 const FADE_DURATION = 220;
 const CLICK_LIMIT = 3;
@@ -35,29 +37,36 @@ function initIframeSplash(iframe) {
     if (!(iframe instanceof HTMLIFrameElement) || states.has(iframe)) return;
 
     const { overlay } = createOverlay(iframe);
+    const lifecycle = createLifecycle();
+    let cancelHide = null;
+
     const state = {
         overlay,
         clicks: 0,
-        hideTimer: null,
-        removeTimer: null,
         dismissed: false,
+        lifecycle,
     };
     states.set(iframe, state);
 
+    const finishDismiss = () => {
+        overlay.remove();
+        lifecycle.dispose();
+        states.delete(iframe);
+    };
+
     const dismiss = () => {
-        if (state.dismissed) return;
+        if (state.dismissed || lifecycle.disposed) return;
         state.dismissed = true;
 
-        window.clearTimeout(state.hideTimer);
+        cancelHide?.();
+        cancelHide = null;
         overlay.classList.add('window-splash-hidden');
 
-        state.removeTimer = window.setTimeout(() => {
-            overlay.remove();
-        }, FADE_DURATION);
+        lifecycle.timeout(finishDismiss, FADE_DURATION);
     };
 
     const handleClick = () => {
-        if (state.dismissed) return;
+        if (state.dismissed || lifecycle.disposed) return;
         state.clicks += 1;
 
         if (state.clicks >= CLICK_LIMIT) {
@@ -68,24 +77,34 @@ function initIframeSplash(iframe) {
         overlay.dataset.clicks = String(state.clicks);
     };
 
-    overlay.addEventListener('click', handleClick);
-    overlay.addEventListener('keydown', (event) => {
+    lifecycle.listen(overlay, 'click', handleClick);
+    lifecycle.listen(overlay, 'keydown', (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         handleClick();
     });
 
     const handleLoad = () => {
-        if (state.dismissed) return;
-        state.hideTimer = window.setTimeout(dismiss, HIDE_DELAY);
+        if (state.dismissed || lifecycle.disposed || cancelHide) return;
+        cancelHide = lifecycle.timeout(dismiss, HIDE_DELAY);
     };
-
-    iframe.addEventListener('load', handleLoad, { once: true });
 
     // main.js の実行前に iframe の load が完了していた場合も取りこぼさない。
     if (iframe.dataset.windowLoaded === 'true') {
         handleLoad();
+    } else {
+        lifecycle.listen(iframe, 'load', handleLoad, { once: true });
     }
+}
+
+function disposeIframeSplash(iframe) {
+    const state = states.get(iframe);
+    if (!state) return;
+
+    state.dismissed = true;
+    state.lifecycle.dispose();
+    state.overlay.remove();
+    states.delete(iframe);
 }
 
 /**
@@ -100,4 +119,9 @@ export function installWindowSplash(root = document) {
 /** 後から生成されるウィンドウ用。 */
 export function initWindowSplash(windowEl) {
     windowEl?.querySelectorAll('iframe').forEach(initIframeSplash);
+}
+
+/** ウィンドウ破棄時にスプラッシュの監視・タイマー・要素を解放する。 */
+export function disposeWindowSplash(windowEl) {
+    windowEl?.querySelectorAll('iframe').forEach(disposeIframeSplash);
 }
