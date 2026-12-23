@@ -55,6 +55,40 @@ body.shelf-large .shelf-container {
     border-radius: 2px;
 }
 
+.shelf-context-menu {
+    position: fixed;
+    z-index: 10001;
+    min-width: 148px;
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--md-sys-color-surface, #fff);
+    color: var(--md-sys-color-on-surface, #202124);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.shelf-context-menu-item {
+    display: block;
+    width: 100%;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.shelf-context-menu-item:hover,
+.shelf-context-menu-item:focus-visible {
+    background: rgba(0, 0, 0, 0.08);
+    outline: none;
+}
+
 .shelf-right {
     flex: 1;
     display: flex;
