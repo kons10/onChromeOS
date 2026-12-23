@@ -104,7 +104,7 @@ function syncShelfApps() {
     // ピン留め済みアプリがシェルフに無い場合は追加
     for (const appId of pinnedAppIds) {
         const def = APP_DEFS[appId];
-        if (def) ensureShelfButton(shelfCenter, def);
+        if (def) ensureShelfButton(shelfCenter, { appId: def.id, title: def.title, icon: def.icon });
     }
 
     updateActiveApp();
