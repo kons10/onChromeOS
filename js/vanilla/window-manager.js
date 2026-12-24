@@ -1,20 +1,8 @@
 // window-manager.js - ウィンドウのボタン動作・Zインデックス管理
 // 最大化/最小化に加えて、エッジへのドラッグ（スナップ）とその復元を管理する。
 
-import { Draggable } from 'https://esm.sh/@neodrag/vanilla@2.3.1';
-import { createDragOptions } from './window.js';
-import { initWindowResize } from './window-resize.js';
+import { initWindowInteraction } from './window.js';
 import { initWindowSplash } from '../window-splash.js';
-
-/** Build drag behavior using callbacks owned by this window manager. */
-export function createWindowDragOptions() {
-    return createDragOptions({
-        onDragStart: startTilePreview,
-        onDragMove: updateTilePreviewPosition,
-        onDragFinish: endTilePreview,
-        onDragEnd: resolveWindowDragEnd,
-    });
-}
 
 // Zインデックスはこのモジュール内部でのみ管理される単調増加カウンタ。
 // かつて window._zIndexCounter でグローバル共有していたが、
@@ -166,7 +154,6 @@ function updateTilePreview(clientX, clientY) {
 
 /**
  * ドラッグ開始時にタイリング先プレビューを有効化する。
- * pointermove をここで一度だけ登録するため、通常時のイベント負荷は増やさない。
  */
 export function startTilePreview(windowEl) {
     tilePreviewWindow = windowEl;
@@ -185,24 +172,14 @@ export function endTilePreview() {
 // ジオメトリ・状態管理ヘルパ
 // ---------------------------------------------------------------------------
 
-// neodragインスタンスを破棄し、transformをクリアする
-function destroyDrag(windowEl) {
-    if (windowEl._dragInstance) {
-        windowEl._dragInstance.destroy();
-        windowEl._dragInstance = null;
-    }
-    windowEl.style.transform = 'none';
-}
-
-// neodragは位置をtransformで保持するため、style.left/top は初期値のままになっている。
-// スナップショットを取る前に、現在の表示位置をinline style（絶対座標）へ書き戻す。
+// 現在の表示位置を inline style（絶対座標）へ同期し、transform をクリアする。
 function materializePosition(windowEl) {
     const rect = windowEl.getBoundingClientRect();
     windowEl.style.left = `${rect.left}px`;
     windowEl.style.top = `${rect.top}px`;
     windowEl.style.width = `${rect.width}px`;
     windowEl.style.height = `${rect.height}px`;
-    destroyDrag(windowEl);
+    windowEl.style.transform = 'none';
 }
 
 // 現在のジオメトリを復元用データセットへ保存
@@ -244,7 +221,7 @@ function clearSnapVisuals(windowEl) {
     windowEl.removeAttribute('data-snapped');
     delete windowEl.dataset.snapped;
     windowEl.classList.remove('snapped-left', 'snapped-right');
-    destroyDrag(windowEl);
+    windowEl.style.transform = 'none';
 }
 
 // ---------------------------------------------------------------------------
@@ -301,27 +278,14 @@ export function restoreWindow(windowEl) {
     windowEl.classList.add('maximizing');
     // 通常ウィンドウの配置方式へ戻してから保存済み座標を適用する。
     windowEl.style.position = 'absolute';
+    windowEl.style.transform = 'none';
     restoreGeometry(windowEl);
     windowEl.removeAttribute('data-maximized');
     windowEl.removeAttribute('data-snapped');
     delete windowEl.dataset.snapped;
     windowEl.classList.remove('maximized', 'snapped-left', 'snapped-right');
 
-    let done = false;
-    const finish = () => {
-        if (done) return;
-        done = true;
-        windowEl.classList.remove('maximizing', 'snapping');
-        // ドラッグを再生成（最大化/スナップ中は破棄されている）
-        if (windowEl._dragInstance) {
-            windowEl._dragInstance.destroy();
-        }
-        windowEl.style.transform = 'none';
-        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
-        notifyShelfModeChange();
-    };
-    windowEl.addEventListener('transitionend', finish, { once: true });
-    setTimeout(finish, 250);
+    endStateAnimation(windowEl, () => notifyShelfModeChange());
 }
 
 /**
@@ -337,8 +301,7 @@ export function snapWindow(windowEl, region) {
 
     const wasSnapped = windowEl.dataset.snapped;
     if (wasSnapped) {
-        // 反対側への切替: ドラッグ中に残った transform をクリア
-        destroyDrag(windowEl);
+        windowEl.style.transform = 'none';
     } else {
         // 初回スナップ: 浮遊ジオメトリを保存
         materializePosition(windowEl);
@@ -358,11 +321,6 @@ export function snapWindow(windowEl, region) {
     windowEl.style.left = region === 'left' ? '0' : `${halfWidth}px`;
 
     endStateAnimation(windowEl, null);
-
-    // スナップ中でもドラッグで解除・移動できるようドラッグを有効に保つ
-    if (!windowEl._dragInstance) {
-        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
-    }
 }
 
 /**
@@ -383,8 +341,6 @@ export function detachWindow(windowEl) {
     delete windowEl.dataset.savedTop;
     delete windowEl.dataset.savedWidth;
     delete windowEl.dataset.savedHeight;
-
-    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
 }
 
 /**
@@ -424,9 +380,8 @@ export function resolveWindowDragEnd(windowEl) {
         return;
     }
 
-    // 通常の浮遊ドラッグ: transform位置をinline化して確定（復元位置の正確化）
+    // 通常の浮遊ドラッグ: 現在位置を確定
     materializePosition(windowEl);
-    windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
 }
 
 // ---------------------------------------------------------------------------
@@ -488,15 +443,16 @@ export function initializeWindow(windowEl) {
     setupWindowButtons(windowEl);
     initWindowSplash(windowEl);
 
-    if (!windowEl._dragInstance) {
-        const rect = windowEl.getBoundingClientRect();
-        windowEl.style.left = `${rect.left}px`;
-        windowEl.style.top = `${rect.top}px`;
-        windowEl.style.transform = 'none';
-        windowEl._dragInstance = new Draggable(windowEl, createWindowDragOptions());
+    if (!windowEl._interactionDisposer) {
+        materializePosition(windowEl);
+        initWindowInteraction(windowEl, {
+            onDragStart: startTilePreview,
+            onDragMove: updateTilePreviewPosition,
+            onDragFinish: endTilePreview,
+            onDragEnd: resolveWindowDragEnd,
+        });
     }
 
-    initWindowResize(windowEl);
     return windowEl;
 }
 
@@ -510,21 +466,10 @@ export function disposeWindow(windowEl) {
         delete windowEl._closeTimeout;
     }
 
-    if (windowEl._tilePreviewMoveHandler) {
-        document.removeEventListener('pointermove', windowEl._tilePreviewMoveHandler);
-        windowEl._tilePreviewMoveHandler = null;
-    }
-
-    windowEl._resizeDisposer?.();
-    windowEl._resizeDisposer = null;
+    windowEl._interactionDisposer?.();
 
     windowEl._windowController?.abort();
     windowEl._windowController = null;
-
-    if (windowEl._dragInstance) {
-        windowEl._dragInstance.destroy();
-        windowEl._dragInstance = null;
-    }
 
     if (tilePreviewWindow === windowEl) endTilePreview();
 }
@@ -533,4 +478,3 @@ export function disposeWindow(windowEl) {
 export function initWindowManager() {
     document.querySelectorAll('.window').forEach(initializeWindow);
 }
-
