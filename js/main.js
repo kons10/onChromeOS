@@ -15,9 +15,15 @@ installWindowSplash();
 
 splash.setStatus('Loading MWC.JS');
 
-// Material Web Components（副作用のみの外部バンドル）
-await import('./npmbundle/material.web.mjs');
-splash.setStatus('Loading MWC.JS', 'done');
+// Material Web Components は並列で読み込み、デスクトップ初期化をブロックしない。
+const mwcPromise = import('./npmbundle/material.web.mjs')
+    .then(() => {
+        splash.setStatus('Loading MWC.JS', 'done');
+    })
+    .catch((err) => {
+        console.error('Failed to load MWC.JS:', err);
+        splash.setStatus('Loading MWC.JS', 'error');
+    });
 
 const desktopLifecycle = createLifecycle();
 
@@ -31,11 +37,14 @@ function initializeDesktop() {
     initShortcuts(desktopLifecycle);
 
     splash.setStatus('Initializing desktop', 'done');
-    splash.finish();
+
+    if (splash.mode === 'more') {
+        mwcPromise.finally(() => splash.finish());
+    } else {
+        splash.finish();
+    }
 }
 
-// MWC.JS の読み込み中に DOMContentLoaded が発火している場合があるため、
-// readyState を確認してから初期化する。
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initializeDesktop, { once: true });
 } else {

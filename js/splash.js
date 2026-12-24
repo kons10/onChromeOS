@@ -56,8 +56,8 @@ function finish() {
         root.classList.add('onchromeos-splash-hidden');
         window.setTimeout(() => {
             root.remove();
-        }, 220);
-    }, mode === 'more' ? 180 : 80);
+        }, 160);
+    }, mode === 'more' ? 100 : 0);
 }
 
 init();

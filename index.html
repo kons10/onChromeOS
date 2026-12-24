@@ -6,13 +6,14 @@
     <title>ChromeOS Web Dummy</title>
     <meta name="description" content="A fork of ChromeOS using web technologies.">
     
-    <!-- Preconnects -->
+    <!-- Preconnects & Preloads -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="modulepreload" href="js/npmbundle/material.web.mjs">
     
     <!-- Critical CSS inlined for faster FCP -->
     <style>
-        #onchromeos-splash{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#fff;color:#202124;font-family:'Roboto',system-ui,sans-serif;opacity:1;transition:opacity .22s ease}
+        #onchromeos-splash{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#fff;color:#202124;font-family:'Roboto',system-ui,sans-serif;opacity:1;transition:opacity .16s ease}
         #onchromeos-splash[hidden]{display:none}
         #onchromeos-splash.onchromeos-splash-hidden{opacity:0;pointer-events:none}
         .onchromeos-splash-content{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:240px;gap:18px}
@@ -65,38 +66,7 @@
         </div>
     </div>
 
-    <main>
-        <div class="window" data-app-id="calculator">
-            <div class="window-content">
-                <div class="title-bar">
-                    <div class="title-bar-left">
-                        <div class="title-text">Calculator</div>
-                    </div>
-                    <div class="title-bar-right">
-                        <md-icon-button title="Minimize" aria-label="Minimize" data-minimize>
-                            <md-icon>&#xe931;</md-icon>
-                        </md-icon-button>
-                        <md-icon-button title="Maximize" aria-label="Maximize" data-maximize>
-                            <md-icon>&#xeb36;</md-icon>
-                        </md-icon-button>
-                        <md-icon-button title="Close" aria-label="Close" data-close>
-                            <md-icon>&#xe5cd;</md-icon>
-                        </md-icon-button>
-                    </div>
-                </div>
-                <iframe src="https://gcalc.pages.dev/" title="Calculator"></iframe>
-            </div>
-            <!-- Resize Handles -->
-            <div class="resize-handle handle-t"></div>
-            <div class="resize-handle handle-b"></div>
-            <div class="resize-handle handle-l"></div>
-            <div class="resize-handle handle-r"></div>
-            <div class="resize-handle handle-tl"></div>
-            <div class="resize-handle handle-tr"></div>
-            <div class="resize-handle handle-bl"></div>
-            <div class="resize-handle handle-br"></div>
-        </div>
-    </main>
+    <main></main>
 
     <!-- ChromeOS Shelf -->
     <footer class="shelf-container">
@@ -106,11 +76,7 @@
             </md-icon-button>
         </div>
 
-        <div class="shelf-center">
-            <md-icon-button class="shelf-app-btn active-app" data-app-id="calculator" title="Calculator">
-                <md-icon class="shelf-icon">&#xea5f;</md-icon>
-            </md-icon-button>
-        </div>
+        <div class="shelf-center"></div>
 
         <div class="shelf-right">
             <div class="status-pill" role="group" aria-label="システムステータス">
