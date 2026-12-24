@@ -201,6 +201,7 @@ function createWindowElement(appId, url, title) {
     windowEl.style.top = `${y}px`;
     windowEl.style.width = `${windowWidth}px`;
     windowEl.style.height = `${windowHeight}px`;
+    windowEl.style.transform = 'none';
     windowEl.style.zIndex = nextZIndex();
 
     windowEl.innerHTML = `
