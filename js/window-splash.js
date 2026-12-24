@@ -1,7 +1,7 @@
 // window-splash.js — iframe の表示領域に重ねる、ウィンドウ単位の読み込みスプラッシュ。
 
-const HIDE_DELAY = 700;
-const FADE_DURATION = 220;
+const HIDE_DELAY = 120;
+const FADE_DURATION = 160;
 const CLICK_LIMIT = 3;
 
 const states = new WeakMap();
