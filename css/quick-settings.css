@@ -122,3 +122,12 @@ body.dark-theme .qs-row:hover {
 body.dark-theme .quick-settings-panel {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
 }
+
+@media (max-width: 480px) {
+    .quick-settings-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-width: none;
+    }
+}

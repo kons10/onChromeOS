@@ -28,15 +28,20 @@ body.shelf-large .shelf-container {
 }
 
 .shelf-left {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     align-items: center;
 }
 
 .shelf-center {
+    flex: 0 1 auto;
     display: flex;
+    justify-content: center;
     gap: 8px;
     align-items: center;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 
 .active-app {
@@ -90,7 +95,7 @@ body.shelf-large .shelf-container {
 }
 
 .shelf-right {
-    flex: 1;
+    flex: 1 1 0;
     display: flex;
     justify-content: flex-end;
     align-items: center;
