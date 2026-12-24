@@ -14,12 +14,14 @@
 
 body { 
     margin: 0; 
-    padding: 40px; 
+    padding: clamp(12px, 3vw, 40px); 
+    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
     font-family: 'Roboto', sans-serif;
-    min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     justify-content: center;
     align-items: flex-start;
+    overflow: hidden;
 }
 
 iframe { 
